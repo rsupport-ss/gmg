@@ -3,7 +3,7 @@
 //   1. guard   the tree is clean and HEAD is exactly origin/main's tip, so a deploy never carries less
 //              than what was pushed (dogfooding DESIGN.md §5 "배포 입구 검사")
 //   2. build   with the commit as the build id
-//   3. upload  gameduck deploy (GAMEDUCK_TOKEN, or the device token of `gameduck login`)
+//   3. upload  gameduck deploy (GAMEDUCK_TOKEN or GAMEDUCK_TOKEN_GMG, or the device token of `gameduck login`)
 //   4. prints  "Version ID: <commit>", which the dogfooding kit records for the deployed request
 //
 // Escape hatches, for a person only (workers never set them):
@@ -54,7 +54,24 @@ const html = readFileSync(join(root, "dist", "index.html"), "utf8");
 if (/(src|href)="\/[^/]/.test(html)) stop("dist/index.html asks for an asset by absolute path. GameDuck serves the game under a sub-path (vite.config.ts base must stay './').");
 
 // ── 3. upload ───────────────────────────────────────────────────────────────────────────────────
+// The GameDuck API key: GAMEDUCK_TOKEN, else GAMEDUCK_TOKEN_GMG. A worker's terminal can be older than
+// the variable (a terminal host that outlives the app keeps the environment it started with), so on
+// Windows the user's stored variable is read as well. With none, the CLI uses `gameduck login`.
+function gameduckToken() {
+  const direct = process.env.GAMEDUCK_TOKEN || process.env.GAMEDUCK_TOKEN_GMG;
+  if (direct) return direct.trim();
+  if (process.platform !== "win32") return undefined;
+  try {
+    const out = execFileSync("reg", ["query", "HKCU\\Environment", "/v", "GAMEDUCK_TOKEN_GMG"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return /GAMEDUCK_TOKEN_GMG\s+REG_(?:EXPAND_)?SZ\s+(\S+)/.exec(out)?.[1];
+  } catch {
+    return undefined;
+  }
+}
+const token = gameduckToken();
+console.log(token ? "GameDuck: API 키로 배포" : "GameDuck: API 키 없음 — gameduck login 자격으로 배포");
 run("npx gameduck deploy --yes", {
+  ...(token ? { GAMEDUCK_TOKEN: token } : {}),
   GAMEDUCK_API_URL: process.env.GAMEDUCK_API_URL ?? "https://gameduck.com",
   GAMEDUCK_WEB_URL: process.env.GAMEDUCK_WEB_URL ?? "https://gameduck.com",
 });
