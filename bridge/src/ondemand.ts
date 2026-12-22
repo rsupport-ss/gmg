@@ -45,3 +45,11 @@ export async function ondemandApi(service: Service, link: OndemandLink, path: st
   headers.set("x-ondemendev-token", await ondemandToken(link));
   return service.fetch(new Request(`https://ondemendev/api/p/${encodeURIComponent(link.project)}/${path}`, { ...init, headers }));
 }
+
+/**
+ * A link that signs one person in to the project's dashboard. `base` is where the dashboard is
+ * shown: a path on this server's own host ("/dogfooding", proxied by ondemandProxy.ts).
+ */
+export async function ondemandUrl(link: OndemandLink, base: string): Promise<string> {
+  return `${base.replace(/\/+$/, "")}/enter?p=${encodeURIComponent(link.project)}&t=${await ondemandToken(link)}`;
+}

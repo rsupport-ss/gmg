@@ -6,6 +6,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  // The operators' dashboard. The game itself keeps calling the workers.dev address.
+  "routes": [{ "pattern": "gmg.vamosr.com", "custom_domain": true }],
   "observability": { "enabled": true },
   // The dogfooding Worker, in the same Cloudflare account (it has no public address players or this Worker could use).
   "services": [{ "binding": "ONDEMENDEV", "service": "ondemendev" }],
@@ -19,7 +21,13 @@
     // Signed-in GameDuck players: "direct" | "approval" | "off".
     "PLAYER_MODE": "direct",
     // Players who are not signed in: "off" | "approval".
-    "GUEST_MODE": "off"
+    "GUEST_MODE": "off",
+    // Operators' dashboard: Google sign-in through this Firebase project (its web config is public by design).
+    "FIREBASE_PROJECT_ID": "vamosr-98f95",
+    "FIREBASE_API_KEY": "AIzaSyDvrQRXF5hHYN8bRzjlWaFMd57TR1WlEy8",
+    "FIREBASE_AUTH_DOMAIN": "vamosr-98f95.firebaseapp.com",
+    // Whose Google accounts may open the dashboard. Each must also be one of the project's domains on dogfooding.
+    "DASHBOARD_DOMAINS": "rsupport.com"
   }
   // Secret (wrangler secret put ONDEMENDEV_SECRET -c bridge/wrangler.jsonc): the key `admin.mjs project add gmg …` prints once.
 }

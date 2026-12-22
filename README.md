@@ -18,7 +18,7 @@ GameDuck에 올리는 웹게임. 네모가 별을 줍는 것밖에 없는 게임
 | `src/make/` | 게임 고치기 패널(`panel.ts`)과 브리지 호출(`client.ts`). 브리지 주소가 없으면 연습 모드(가짜 대기열) |
 | `src/platform/gameduck.ts` | GameDuck SDK(점수판·플레이 기록·로그인 토큰)를 쓰는 유일한 곳 |
 | `shared/protocol.ts` | 게임과 브리지가 주고받는 모양 |
-| `bridge/` | 브리지 Worker. 프로젝트 서명 키를 가진 유일한 곳 |
+| `bridge/` | 브리지 Worker. 프로젝트 서명 키를 가진 유일한 곳. 운영자 대시보드 입구(`gmg.vamosr.com`)도 여기 |
 | `scripts/deploy.mjs` | 배포 입구: origin/main 끝·깨끗한 트리 검사 → 검사·빌드 → `gameduck deploy` |
 | `ondemendev.json` | 개밥먹기 워커 설정(검사·배포 명령, 건드리면 안 되는 것) |
 | `gameduck.config.json` | GameDuck 게임 정보(제목·설명·썸네일·`gameId`) |
@@ -45,6 +45,14 @@ npm run deploy       # GameDuck 배포 (아래 "처음 붙이기"를 마친 뒤)
 - 한도: 한 사람 한 시간 10건·한 주소 20건(브리지), 한 사람 대기 5건(개밥먹기). 600자.
 - 보낸 프롬프트·닉네임·워커의 요약은 모든 플레이어에게 보인다(패널에 안내).
 
+## 프롬프트 관리 대시보드
+
+https://gmg.vamosr.com — Google 계정으로 로그인하면(Firebase) 이 프로젝트의 개밥먹기 대시보드가 그 주소 아래(`/dogfooding/…`)에 열린다: 대기열·진행·기록, 관리자는 순서 변경·취소·강제 수행·승인.
+
+- 브리지 Worker가 함께 맡는다(`bridge/src/dashboard.ts`). 로그인 페이지 → Firebase ID 토큰 검증 → 60초짜리 서명 링크 → 대시보드는 서비스 바인딩으로 그대로 넘긴다.
+- 들어올 수 있는 계정: `bridge/wrangler.jsonc`의 `DASHBOARD_DOMAINS`에 있는 도메인의, 이메일이 확인된 Google 계정. 같은 도메인이 개밥먹기 프로젝트 도메인에도 있어야 한다.
+- 새 주소에서 로그인하게 하려면 Firebase 콘솔 → Authentication → 설정 → 승인된 도메인에 그 주소를 더한다.
+
 ## 처음 붙이기 (사람이 한 번)
 
 1. **개밥먹기에 프로젝트 등록** (dogfooding 저장소에서). 출력되는 서명 키는 한 번만 나온다.
@@ -54,7 +62,7 @@ npm run deploy       # GameDuck 배포 (아래 "처음 붙이기"를 마친 뒤)
      --repo https://github.com/rsupport-ss/gmg --commit-url 'https://github.com/rsupport-ss/gmg/commit/{sha}' \
      | npx wrangler secret put ONDEMENDEV_SECRET -c <이 저장소>/bridge/wrangler.jsonc
    ```
-   관리자가 대시보드(순서 변경·취소·승인)에 들어갈 길은 아직 없다: 대시보드는 앱이 서명한 링크로만 열리는데, 이 게임은 팝업을 못 띄우고 브리지에는 관리자 로그인이 없다. `PLAYER_MODE=approval`·`GUEST_MODE=approval`은 그 길이 생긴 뒤에 쓴다.
+   운영자용으로 프로젝트 도메인에 회사 도메인을 더하고(`project set gmg --domains players.gmg.invalid,<회사 도메인>`), 관리할 사람을 `admin add gmg <이메일>`로 지정한다.
 2. **브리지 배포**: `npm run bridge:deploy`. Cloudflare Access 뒤가 아닌 주소여야 한다(기본 workers.dev).
 3. 브리지 주소를 두 곳에 넣고 커밋한다.
    - `.env.production`: `VITE_BRIDGE_URL=https://…`

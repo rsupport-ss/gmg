@@ -14,7 +14,8 @@
     "bridge:deploy": "wrangler deploy -c bridge/wrangler.jsonc"
   },
   "dependencies": {
-    "@gameduckhq/sdk": "0.15.0"
+    "@gameduckhq/sdk": "0.15.0",
+    "jose": "^6.3.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",

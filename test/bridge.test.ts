@@ -180,6 +180,64 @@ describe("sending a prompt", () => {
   });
 });
 
+describe("the operators' dashboard", () => {
+  const firebase = { FIREBASE_PROJECT_ID: "proj", FIREBASE_API_KEY: "key", FIREBASE_AUTH_DOMAIN: "proj.firebaseapp.com", DASHBOARD_DOMAINS: "corp.example, other.example" };
+  const as = (email: string) => async () => ({ email, name: "운영자" });
+  const ask = (env: Env, verify: Parameters<typeof handle>[2], headers: Record<string, string> = { Authorization: "Bearer id-token" }) =>
+    handle(new Request("https://gmg.test/api/dogfooding", { method: "POST", headers }), env, verify);
+
+  it("shows the sign-in page with a strict policy and the project's public config", async () => {
+    const { env } = setup(firebase);
+    const res = await handle(new Request("https://gmg.test/"), env);
+    const html = await res.text();
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    expect(html).toContain('"projectId":"proj"');
+    expect(html).not.toContain("test-secret");
+  });
+
+  it("gives a one-time link only to a verified account of an allowed domain", async () => {
+    const { env } = setup(firebase);
+    const ok = await ask(env, as("boss@corp.example"));
+    const { url } = (await ok.json()) as { url: string };
+    expect(url).toMatch(/^\/dogfooding\/enter\?p=gmg&t=[\w-]+\.[\w-]+$/);
+    const claims = JSON.parse(Buffer.from(new URL(url, "https://gmg.test").searchParams.get("t")!.split(".")[0]!, "base64url").toString());
+    expect(claims).toMatchObject({ e: "boss@corp.example", n: "운영자" });
+
+    expect((await ask(env, as("someone@gmail.com"))).status).toBe(403);
+    expect((await ask(env, as("u-1@players.gmg.invalid"))).status).toBe(403);
+    expect((await ask(env, as("boss@evil-corp.example"))).status).toBe(403);
+    expect((await ask(env, async () => Promise.reject(new Error("bad signature")))).status).toBe(401);
+    expect((await ask(env, as("boss@corp.example"), {})).status).toBe(401);
+    expect((await ask(env, as("boss@corp.example"), { Authorization: "Bearer x", Origin: "https://elsewhere.test" })).status).toBe(403);
+  });
+
+  it("refuses a token that is not a Firebase token of the project", async () => {
+    const { env } = setup(firebase);
+    expect((await ask(env, undefined, { Authorization: `Bearer ${handoff({ email: "boss@corp.example", email_verified: true })}` })).status).toBe(401);
+  });
+
+  it("passes the dashboard through with only its own cookies", async () => {
+    const { env } = setup(firebase);
+    let seen: Request | null = null;
+    env.ONDEMENDEV = {
+      fetch: async (request) => {
+        seen = request;
+        return new Response("dashboard");
+      },
+    };
+    const res = await handle(new Request("https://gmg.test/dogfooding/p/gmg?x=1", { headers: { Cookie: "od_gmg=abc; other=secret", Authorization: "Bearer nope" } }), env);
+    expect(await res.text()).toBe("dashboard");
+    const got = seen as unknown as Request;
+    expect(new URL(got.url).pathname + new URL(got.url).search).toBe("/p/gmg?x=1");
+    expect(got.headers.get("cookie")).toBe("od_gmg=abc");
+    expect(got.headers.get("x-ondemendev-base")).toBe("/dogfooding");
+    expect(got.headers.get("authorization")).toBeNull();
+    expect(got.headers.get("x-ondemendev-token")).toBeNull();
+  });
+});
+
 describe("other routes", () => {
   it("votes as the player", async () => {
     const { env, calls } = setup();
