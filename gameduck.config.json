@@ -7,5 +7,11 @@
   "thumbnail": "thumbnail.png",
   "mobile": true,
   "leaderboard": true,
+  "allowedOrigins": [
+    {
+      "directive": "connect-src",
+      "source": "https://gmg-bridge.kimss.workers.dev"
+    }
+  ],
   "ignore": []
 }
