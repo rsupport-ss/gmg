@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGame, PLAYER_SIZE, ROUND_SECONDS, STAR_COUNT, startRound, update, WORLD, type Input } from "../src/game/game";
+import { createGame, PLAYER_SIZE, ROUND_SECONDS, STAR_COUNT, startRound, update, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false };
 /** A repeatable random source. */
@@ -11,7 +11,13 @@ function seeded(seed = 1) {
   };
 }
 
-describe("the seed game", () => {
+/** A round with time on the clock, for the rules that need one to be running. */
+function startTimedRound(g: GameState, r: () => number, seconds = 60) {
+  startRound(g, r);
+  g.timeLeft = seconds;
+}
+
+describe("the game", () => {
   it("waits for the player, then starts a round with stars", () => {
     const g = createGame();
     const r = seeded();
@@ -26,7 +32,7 @@ describe("the seed game", () => {
   it("moves with keys and stays inside the world", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startTimedRound(g, r);
     g.stars = [];
     for (let i = 0; i < 400; i++) update(g, { ...idle, dir: { x: -1, y: -1 } }, 0.016, r);
     expect(g.player.x).toBeCloseTo(PLAYER_SIZE / 2);
@@ -37,7 +43,7 @@ describe("the seed game", () => {
   it("walks to a held pointer and stops there", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startTimedRound(g, r);
     const target = { x: 200, y: 150 };
     for (let i = 0; i < 300; i++) update(g, { ...idle, target }, 0.016, r);
     expect(Math.hypot(g.player.x - target.x, g.player.y - target.y)).toBeLessThan(8);
@@ -46,7 +52,7 @@ describe("the seed game", () => {
   it("counts a star the player touches and puts a new one out", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startTimedRound(g, r);
     g.stars[0]!.x = g.player.x + 4;
     g.stars[0]!.y = g.player.y;
     const taken = g.stars[0]!.id;
@@ -63,12 +69,21 @@ describe("the seed game", () => {
     }
   });
 
+  it("is over on the first step after it starts, with no score", () => {
+    const g = createGame();
+    const r = seeded();
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(update(g, idle, 0.016, r).ended).toBe(true);
+    expect(g.phase).toBe("over");
+    expect(g.score).toBe(0);
+  });
+
   it("ends when time runs out, once, and restarts only after a short pause", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startTimedRound(g, r, 30);
     let ended = 0;
-    for (let i = 0; i < ROUND_SECONDS * 25 + 5; i++) if (update(g, idle, 0.04, r).ended) ended++;
+    for (let i = 0; i < 30 * 25 + 5; i++) if (update(g, idle, 0.04, r).ended) ended++;
     expect(ended).toBe(1);
     expect(g.phase).toBe("over");
     update(g, { ...idle, action: true }, 0.016, r);
