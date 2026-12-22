@@ -13,8 +13,9 @@
   "deploy": {
     // npm run deploy = scripts/deploy.mjs: origin/main 끝·깨끗한 트리 검사 → 검사·빌드 → gameduck deploy → "Version ID: <커밋>"
     "command": "npm run deploy",
+    // GameDuck API 키는 여기서 넘기지 않는다: 배포 스크립트가 이 PC 의 GAMEDUCK_TOKEN_GMG 를 스스로 찾는다
+    // (워커 터미널이 변수를 넣기 전에 뜬 것이어도 되게, 사용자 환경 변수 저장값까지 본다).
     "env": {
-      "GAMEDUCK_TOKEN": "$GAMEDUCK_TOKEN_GMG",
       "GAMEDUCK_API_URL": "https://gameduck.com",
       "GAMEDUCK_WEB_URL": "https://gameduck.com"
     },

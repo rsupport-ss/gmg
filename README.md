@@ -70,7 +70,7 @@ https://gmg.vamosr.com — Google 계정으로 로그인하면(Firebase) 이 프
      (GameDuck은 게임마다 CSP를 걸어서, 선언하지 않은 서버로는 게임이 요청을 보낼 수 없다)
 4. **첫 GameDuck 배포**: `gameduck login`(또는 `GAMEDUCK_TOKEN`) 뒤 `GMG_FIRST_DEPLOY=1 npm run deploy`.
    `gameduck.config.json`에 `gameId`가 채워지면 커밋·푸시한다. 같은 값을 `bridge/wrangler.jsonc`의 `GAME_ID`에 넣고 브리지를 다시 배포한다.
-5. **워커 PC**: 환경 변수 `GAMEDUCK_TOKEN_GMG`(GameDuck 대시보드 → 설정 → API 키, 권한 deploy), dogfooding `kit/projects.local.json`에 `"gmg": { "repo": "<이 저장소 경로>" }`, 저장소를 Orca에 등록.
+5. **워커 PC**: 사용자 환경 변수 `GAMEDUCK_TOKEN_GMG`(배포 스크립트가 직접 찾으므로 Orca 를 다시 띄울 필요 없음)(GameDuck 대시보드 → 설정 → API 키, 권한 deploy), dogfooding `kit/projects.local.json`에 `"gmg": { "repo": "<이 저장소 경로>" }`, 저장소를 Orca에 등록.
 
 그 뒤로는 플레이어의 프롬프트 → 워커가 `ondemand/<id>` 브랜치에 구현 → main에 `--no-ff` 머지·푸시 → `npm run deploy` → 플레이어 화면에 "새 버전이 배포됐어요".
 
