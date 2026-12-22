@@ -1,11 +1,13 @@
 // The game itself, as rules only: no canvas, no DOM, no clock. `update` moves the world one step.
 // This is the part players' prompts change most, so it stays small and testable (test/game.test.ts).
 //
-// The seed game: a small square picks up stars for 30 seconds. Everything else is meant to come
-// from players.
+// The seed game was a small square picking up stars for 30 seconds. A player asked for the game to be
+// over as soon as it starts, so a round now has no time at all. Everything else is meant to come from
+// players.
 
 export const WORLD = { width: 960, height: 600 } as const;
-export const ROUND_SECONDS = 30;
+/** 0: the round is over on the first step after it starts. */
+export const ROUND_SECONDS: number = 0;
 export const PLAYER_SIZE = 34;
 export const PLAYER_SPEED = 330;
 export const STAR_RADIUS = 13;

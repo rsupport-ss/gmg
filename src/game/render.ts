@@ -153,16 +153,15 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     text(ctx, `${left}`, WORLD.width - 28, 36, 28, left <= 5 ? COLOR.warn : COLOR.ink, "right", 700);
     // Time bar along the top edge.
     ctx.fillStyle = left <= 5 ? COLOR.warn : COLOR.player;
-    ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
+    if (ROUND_SECONDS > 0) ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
   } else if (state.phase === "ready") {
     text(ctx, "게임 만들기 게임", cx, 150, 54, COLOR.ink, "center", 800);
-    const y = paragraph(ctx, "아직은 네모가 별을 줍는 게 전부예요. 다음에 무엇이 될지는 여러분이 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
+    const y = paragraph(ctx, "지금은 시작하자마자 끝나는 게 전부예요. 다음에 무엇이 될지는 여러분이 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
     text(ctx, extras.touch ? "화면을 눌러 시작" : "스페이스 또는 클릭으로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
-    text(ctx, extras.touch ? "누르고 있으면 네모가 손가락을 따라가요" : "방향키 · WASD · 마우스로 움직여요", cx, Math.max(y + 186, 476), 17, COLOR.dim, "center", 500);
   } else {
     ctx.fillStyle = "rgba(17, 19, 28, 0.72)";
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-    text(ctx, "시간 끝!", cx, 170, 30, COLOR.dim, "center", 700);
+    text(ctx, "게임 종료!", cx, 170, 30, COLOR.dim, "center", 700);
     text(ctx, `★ ${state.score}`, cx, 246, 84, COLOR.ink, "center", 800);
     text(ctx, state.score >= extras.best && state.score > 0 ? "최고 기록이에요" : `최고 기록 ★ ${extras.best}`, cx, 318, 20, COLOR.star, "center", 600);
     text(ctx, extras.touch ? "화면을 눌러 다시 하기" : "스페이스 또는 클릭으로 다시 하기", cx, 404, 22, COLOR.player, "center", 700);
