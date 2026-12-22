@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createGame, PLAYER_SIZE, ROUND_SECONDS, STAR_COUNT, startRound, update, WORLD, type GameState, type Input } from "../src/game/game";
+import { createGame, GROWN_HEIGHT, PLAYER_SIZE, RESTART_BUTTON, ROUND_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, WORLD, type GameState, type Input } from "../src/game/game";
 
-const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false };
+const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
 /** A repeatable random source. */
 function seeded(seed = 1) {
   let s = seed;
@@ -76,6 +76,53 @@ describe("the game", () => {
     expect(update(g, idle, 0.016, r).ended).toBe(true);
     expect(g.phase).toBe("over");
     expect(g.score).toBe(0);
+  });
+
+  it("lets the player eat stars after the end: the body changes little by little, the score does not", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    update(g, idle, 0.016, r);
+    expect(g.phase).toBe("over");
+    expect(g.change).toBe(0);
+    let before = 0;
+    for (let n = 1; n <= STARS_TO_CHANGE; n++) {
+      g.stars = [{ id: 1000 + n, x: g.player.x, y: g.player.y, age: 1 }];
+      update(g, idle, 0.016, r);
+      expect(g.eaten).toBe(n);
+      for (let i = 0; i < 20; i++) update(g, idle, 0.016, r);
+      expect(g.change).toBeGreaterThan(before);
+      expect(g.change).toBeCloseTo(n / STARS_TO_CHANGE);
+      before = g.change;
+    }
+    expect(g.change).toBe(1);
+    expect(g.score).toBe(0);
+    // The grown body stays inside the world.
+    for (let i = 0; i < 200; i++) update(g, { ...idle, dir: { x: 0, y: 1 } }, 0.016, r);
+    expect(g.player.y).toBeCloseTo(WORLD.height - GROWN_HEIGHT / 2);
+    // A new round starts over as a square.
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(g.change).toBe(0);
+    expect(g.eaten).toBe(0);
+  });
+
+  it("after the end, a press walks unless it is on the restart button", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    update(g, idle, 0.016, r);
+    for (let i = 0; i < 50; i++) update(g, idle, 0.016, r);
+    const away = { x: 200, y: 300 };
+    const x = g.player.x;
+    update(g, { ...idle, target: away, action: true, press: away }, 0.016, r);
+    expect(g.phase).toBe("over");
+    expect(g.player.x).toBeLessThan(x);
+    // A tap so short that the finger is already up still counts where it was.
+    update(g, { ...idle, action: true, press: away }, 0.016, r);
+    expect(g.phase).toBe("over");
+    const button = { x: RESTART_BUTTON.x + 10, y: RESTART_BUTTON.y + 10 };
+    update(g, { ...idle, target: button, action: true, press: button }, 0.016, r);
+    expect(g.phase).toBe("playing");
   });
 
   it("ends when time runs out, once, and restarts only after a short pause", () => {
