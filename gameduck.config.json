@@ -1,0 +1,11 @@
+{
+  "name": "게임 만들기 게임",
+  "description": "네모가 별을 줍는 게 전부인 게임에서 시작합니다. 다음에 무엇이 될지는 플레이어가 정해요. '게임 고치기'에 바꾸고 싶은 것을 글로 보내면 AI가 실제로 만들어서 배포합니다. 지금 보는 게임은 플레이어들의 프롬프트로 만들어졌어요.",
+  "category": "casual",
+  "gameId": "",
+  "outputDir": "dist",
+  "thumbnail": "thumbnail.png",
+  "mobile": true,
+  "leaderboard": true,
+  "ignore": []
+}

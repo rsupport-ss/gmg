@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { createGame, PLAYER_SIZE, ROUND_SECONDS, STAR_COUNT, startRound, update, WORLD, type Input } from "../src/game/game";
+
+const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false };
+/** A repeatable random source. */
+function seeded(seed = 1) {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+describe("the seed game", () => {
+  it("waits for the player, then starts a round with stars", () => {
+    const g = createGame();
+    const r = seeded();
+    update(g, idle, 0.016, r);
+    expect(g.phase).toBe("ready");
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(g.phase).toBe("playing");
+    expect(g.stars).toHaveLength(STAR_COUNT);
+    expect(g.timeLeft).toBe(ROUND_SECONDS);
+  });
+
+  it("moves with keys and stays inside the world", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    g.stars = [];
+    for (let i = 0; i < 400; i++) update(g, { ...idle, dir: { x: -1, y: -1 } }, 0.016, r);
+    expect(g.player.x).toBeCloseTo(PLAYER_SIZE / 2);
+    expect(g.player.y).toBeCloseTo(PLAYER_SIZE / 2);
+    expect(g.facing.x).toBeLessThan(0);
+  });
+
+  it("walks to a held pointer and stops there", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    const target = { x: 200, y: 150 };
+    for (let i = 0; i < 300; i++) update(g, { ...idle, target }, 0.016, r);
+    expect(Math.hypot(g.player.x - target.x, g.player.y - target.y)).toBeLessThan(8);
+  });
+
+  it("counts a star the player touches and puts a new one out", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    g.stars[0]!.x = g.player.x + 4;
+    g.stars[0]!.y = g.player.y;
+    const taken = g.stars[0]!.id;
+    const result = update(g, idle, 0.016, r);
+    expect(result.collected).toBeGreaterThanOrEqual(1);
+    expect(g.score).toBe(result.collected);
+    expect(g.stars).toHaveLength(STAR_COUNT);
+    expect(g.stars.some((s) => s.id === taken)).toBe(false);
+    for (const s of g.stars) {
+      expect(s.x).toBeGreaterThan(0);
+      expect(s.x).toBeLessThan(WORLD.width);
+      expect(s.y).toBeGreaterThan(0);
+      expect(s.y).toBeLessThan(WORLD.height);
+    }
+  });
+
+  it("ends when time runs out, once, and restarts only after a short pause", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    let ended = 0;
+    for (let i = 0; i < ROUND_SECONDS * 25 + 5; i++) if (update(g, idle, 0.04, r).ended) ended++;
+    expect(ended).toBe(1);
+    expect(g.phase).toBe("over");
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(g.phase).toBe("over");
+    for (let i = 0; i < 50; i++) update(g, idle, 0.016, r);
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(g.phase).toBe("playing");
+    expect(g.score).toBe(0);
+  });
+});

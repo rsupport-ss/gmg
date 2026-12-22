@@ -1,0 +1,6 @@
+# Copy to bridge/.dev.vars for local development (never commit .dev.vars).
+# A local dogfooding server (its e2e shows how to start one) and the key its `admin.mjs project add gmg` printed.
+ONDEMENDEV_URL=http://localhost:3300
+ONDEMENDEV_SECRET=
+# Believe GameDuck hand-off tokens without asking the platform. Never set this on the deployed Worker.
+DEV_TRUST_HANDOFF=1

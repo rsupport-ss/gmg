@@ -1,0 +1,27 @@
+{
+  "name": "game-making-game",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p bridge",
+    "test": "vitest run",
+    "deploy": "node scripts/deploy.mjs",
+    "bridge:dev": "wrangler dev -c bridge/wrangler.jsonc",
+    "bridge:deploy": "wrangler deploy -c bridge/wrangler.jsonc"
+  },
+  "dependencies": {
+    "@gameduckhq/sdk": "0.15.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "@gameduckhq/cli": "0.3.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.4",
+    "wrangler": "^4.50.0"
+  }
+}

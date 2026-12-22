@@ -1,0 +1,25 @@
+// GMG bridge — the public server between the game (on GameDuck) and the dogfooding request service.
+// It must be reachable by anyone: do not put it on a host that sits behind Cloudflare Access.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "gmg-bridge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // The dogfooding Worker, in the same Cloudflare account (it has no public address players or this Worker could use).
+  "services": [{ "binding": "ONDEMENDEV", "service": "ondemendev" }],
+  "vars": {
+    "PROJECT": "gmg",
+    // Players' made-up addresses: u-<GameDuck user id>@… . Must be one of the project's domains on dogfooding.
+    "PLAYER_DOMAIN": "players.gmg.invalid",
+    "GAMEDUCK_ORIGIN": "https://gameduck.com",
+    // The game's id on GameDuck (gameduck.config.json "gameId" after the first deploy). Empty: any game's hand-off token is believed.
+    "GAME_ID": "",
+    // Signed-in GameDuck players: "direct" | "approval" | "off".
+    "PLAYER_MODE": "direct",
+    // Players who are not signed in: "off" | "approval".
+    "GUEST_MODE": "off"
+  }
+  // Secret (wrangler secret put ONDEMENDEV_SECRET -c bridge/wrangler.jsonc): the key `admin.mjs project add gmg …` prints once.
+}
