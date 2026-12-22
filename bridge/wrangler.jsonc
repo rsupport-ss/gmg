@@ -15,7 +15,7 @@
     "PLAYER_DOMAIN": "players.gmg.invalid",
     "GAMEDUCK_ORIGIN": "https://gameduck.com",
     // The game's id on GameDuck (gameduck.config.json "gameId" after the first deploy). Empty: any game's hand-off token is believed.
-    "GAME_ID": "",
+    "GAME_ID": "cmxyiwp9o00oorv0108vleyer",
     // Signed-in GameDuck players: "direct" | "approval" | "off".
     "PLAYER_MODE": "direct",
     // Players who are not signed in: "off" | "approval".
