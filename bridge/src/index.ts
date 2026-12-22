@@ -3,6 +3,7 @@
 //   GET  /v1/state                 what is queued, being built and already deployed (+ the asker's own prompts)
 //   POST /v1/requests              { text, nickname } → a new prompt in the dogfooding queue
 //   PUT  /v1/requests/:id/like     { liked } → a vote for a prompt
+//   /, /api/dogfooding, /dogfooding/*   the operators' dashboard (dashboard.ts)
 //
 // It holds the project's signing key and calls the dogfooding service (ondemendev) for each player
 // the way an app's server calls it for its signed-in person (DESIGN.md §5 "빠른 요청" there).
@@ -17,6 +18,7 @@ import {
   type SendBody,
   type SendResult,
 } from "../../shared/protocol";
+import { dashboard, type VerifyOperator } from "./dashboard";
 import { identify, nameFor, policyFor, type Env, type Who } from "./identity";
 import { ondemandApi, type OndemandLink, type Service } from "./ondemand";
 
@@ -204,10 +206,13 @@ async function putLike(request: Request, env: Env, who: Who, id: string): Promis
   return json({ liked: Boolean(out.liked), likes: Array.isArray(out.likers) ? out.likers.length : 0 });
 }
 
-export async function handle(request: Request, env: Env): Promise<Response> {
+export async function handle(request: Request, env: Env, verifyOperator?: VerifyOperator): Promise<Response> {
   const { pathname } = new URL(request.url);
+  // The operators' dashboard (no CORS: it is used from this server's own pages only).
+  const operators = await dashboard(request, env, () => serviceOf(env), verifyOperator);
+  if (operators) return operators;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  if (pathname === "/" || pathname === "/health") return json({ ok: true, service: "gmg-bridge" });
+  if (pathname === "/health") return json({ ok: true, service: "gmg-bridge" });
   if (!env.ONDEMENDEV_SECRET || !env.PROJECT || !env.PLAYER_DOMAIN) return fail(503, "브리지 설정이 끝나지 않았어요.");
 
   if (pathname === "/v1/state" && request.method === "GET") return getState(env, await identify(request, env));

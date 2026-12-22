@@ -22,6 +22,12 @@ export interface Env {
   PLAYER_MODE?: string;
   /** Players who are not signed in: "off" | "approval". Their id is only a value kept in the browser. */
   GUEST_MODE?: string;
+  /** The operators' dashboard (dashboard.ts): the Firebase project people sign in to with Google. */
+  FIREBASE_PROJECT_ID?: string;
+  FIREBASE_API_KEY?: string;
+  FIREBASE_AUTH_DOMAIN?: string;
+  /** Email domains whose Google accounts may open the dashboard, comma-separated. */
+  DASHBOARD_DOMAINS?: string;
   /** Local development only: "1" believes hand-off tokens without asking the platform. */
   DEV_TRUST_HANDOFF?: string;
 }
