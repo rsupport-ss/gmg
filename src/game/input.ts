@@ -27,6 +27,7 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
   let target: Vec | null = null;
   let pointerId: number | null = null;
   let action = false;
+  let press: Vec | null = null;
 
   const typing = (e: Event) => e.target instanceof HTMLElement && e.target.closest("input, textarea, button, [contenteditable]") !== null;
 
@@ -37,6 +38,7 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
       e.preventDefault();
     } else if ((e.code === "Space" || e.code === "Enter") && !e.repeat) {
       action = true;
+      press = null;
       e.preventDefault();
     }
   });
@@ -49,6 +51,7 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
     canvas.setPointerCapture(e.pointerId);
     target = toWorld(e.clientX, e.clientY);
     action = true;
+    press = target;
     e.preventDefault();
   });
   canvas.addEventListener("pointermove", (e) => {
@@ -67,6 +70,7 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
     target = null;
     pointerId = null;
     action = false;
+    press = null;
   }
 
   return {
@@ -76,8 +80,9 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
         dir.x += KEYS[code]!.x;
         dir.y += KEYS[code]!.y;
       }
-      const input: Input = { dir, target, action };
+      const input: Input = { dir, target, action, press };
       action = false;
+      press = null;
       return input;
     },
     reset,
