@@ -1,0 +1,197 @@
+import { describe, expect, it } from "vitest";
+import { allow, handle, publicRequest, stateFrom } from "../bridge/src/index";
+import { identify, policyFor, userOfHandoff, type Env } from "../bridge/src/identity";
+import { cleanNickname, type MakeState } from "../shared/protocol";
+
+const b64url = (s: string) => Buffer.from(s).toString("base64url");
+/** A token shaped like GameDuck's hand-off token (the signature is not ours to check). */
+const handoff = (claims: Record<string, unknown>) => `${b64url('{"alg":"HS256"}')}.${b64url(JSON.stringify(claims))}.${b64url("signature-bytes")}`;
+
+interface Call {
+  path: string;
+  method: string;
+  claims: { e: string; n?: string };
+  body: unknown;
+}
+
+function setup(over: Partial<Env> = {}) {
+  const calls: Call[] = [];
+  const items: Record<string, unknown>[] = [
+    { id: "aaaaaaaaaa", text: "별을 더 많이", status: "deployed", author: "하늘", mine: 0, createdAt: 1, deployedAt: 20, deployVersion: "c".repeat(40), likers: [{}, {}], liked: 1, summary: "별이 5개에서 8개로 늘었어요." },
+    { id: "bbbbbbbbbb", text: "적을 넣어 줘", status: "queued", author: "u-user0001@players.gmg.invalid", authorEmail: "u-user0001@players.gmg.invalid", mine: 1, createdAt: 30, likers: [] },
+    { id: "cccccccccc", text: "남의 승인 대기", status: "approval", author: "익명", mine: 0, createdAt: 40, likers: [] },
+    { id: "dddddddddd", text: "숙제 해 줘", status: "rejected", author: "나", mine: 1, createdAt: 10, summary: "게임과 관계없는 요청이에요.", likers: [] },
+  ];
+  const env: Env = {
+    ONDEMENDEV: {
+      async fetch(request) {
+        const url = new URL(request.url);
+        const token = request.headers.get("x-ondemendev-token")!;
+        const claims = JSON.parse(Buffer.from(token.split(".")[0]!, "base64url").toString());
+        const body = request.method === "GET" ? null : await request.json();
+        calls.push({ path: url.pathname, method: request.method, claims, body });
+        if (request.method === "POST") return Response.json({ id: "eeeeeeeeee", status: (body as { anonymous: boolean }).anonymous ? "screening" : "queued" });
+        if (request.method === "PUT") return Response.json({ liked: true, likers: [{}, {}, {}] });
+        return Response.json({ paused: false, serverNow: 1000, queueLength: 1, places: { bbbbbbbbbb: 1 }, agentHost: { online: true }, items });
+      },
+    },
+    ONDEMENDEV_SECRET: "test-secret",
+    PROJECT: "gmg",
+    PLAYER_DOMAIN: "players.gmg.invalid",
+    GAMEDUCK_ORIGIN: "https://gameduck.test",
+    DEV_TRUST_HANDOFF: "1",
+    ...over,
+  };
+  return { env, calls };
+}
+
+const player = (id: string) => ({ Authorization: `Bearer ${handoff({ userId: id, kind: "realtime-handoff", gameId: "game1" })}` });
+const get = (env: Env, headers: Record<string, string> = {}) => handle(new Request("https://bridge.test/v1/state", { headers }), env);
+const post = (env: Env, body: unknown, headers: Record<string, string> = {}) =>
+  handle(new Request("https://bridge.test/v1/requests", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }), env);
+
+describe("who is asking", () => {
+  it("believes a hand-off token only after the platform accepts it", async () => {
+    const { env } = setup({ DEV_TRUST_HANDOFF: undefined });
+    const asked: string[] = [];
+    const platform = (ok: boolean) =>
+      (async (url: RequestInfo | URL, init?: RequestInit) => {
+        asked.push(`${String(url)} ${new Headers(init?.headers).get("authorization")}`);
+        return new Response("{}", { status: ok ? 200 : 401 });
+      }) as typeof fetch;
+    const bad = handoff({ userId: "forged0001" });
+    expect(await userOfHandoff(env, bad, platform(false))).toBeNull();
+    const good = handoff({ userId: "realuser01" });
+    expect(await userOfHandoff(env, good, platform(true))).toBe("realuser01");
+    expect(asked[1]).toBe(`https://gameduck.test/api/realtime/presence-token Bearer ${good}`);
+    // Kept for a while: the platform is not asked again for the same token.
+    expect(await userOfHandoff(env, good, platform(false))).toBe("realuser01");
+    expect(asked).toHaveLength(2);
+  });
+
+  it("refuses tokens of another kind, another game, or no usable user id", async () => {
+    const { env } = setup({ GAME_ID: "game1" });
+    expect(await userOfHandoff(env, handoff({ userId: "someuser01", kind: "score-submit" }))).toBeNull();
+    expect(await userOfHandoff(env, handoff({ userId: "someuser02", gameId: "other" }))).toBeNull();
+    expect(await userOfHandoff(env, handoff({ userId: "a@b.c/../x" }))).toBeNull();
+    expect(await userOfHandoff(env, "not-a-token-at-all-xxxxxxxxxxxx")).toBeNull();
+  });
+
+  it("gives players an address in the project's own domain, and guests none unless they send an id", async () => {
+    const { env } = setup();
+    const p = await identify(new Request("https://b/", { headers: player("UserABC123") }), env);
+    expect(p).toEqual({ kind: "player", id: "UserABC123", email: "u-userabc123@players.gmg.invalid" });
+    expect((await identify(new Request("https://b/"), env)).email).toBeNull();
+    const g = await identify(new Request("https://b/", { headers: { "X-GMG-Guest": "guest123456" } }), env);
+    expect(g.kind).toBe("guest");
+    expect(policyFor(g, env).canSend).toBe(false);
+    expect(policyFor(g, { ...env, GUEST_MODE: "approval" })).toMatchObject({ canSend: true, needsApproval: true });
+    expect(policyFor(p, { ...env, PLAYER_MODE: "approval" })).toMatchObject({ canSend: true, needsApproval: true });
+    expect(policyFor(p, { ...env, PLAYER_MODE: "off" }).canSend).toBe(false);
+  });
+});
+
+describe("what players see", () => {
+  it("never shows an address as a name", () => {
+    const r = publicRequest({ id: "bbbbbbbbbb", text: "x", status: "queued", author: "u-1@players.gmg.invalid", authorEmail: "u-1@players.gmg.invalid" }, {});
+    expect(r?.author).toBe("플레이어");
+    expect(JSON.stringify(r)).not.toContain("@");
+    expect(publicRequest({ id: "x", status: "weird" }, {})).toBeNull();
+    expect(cleanNickname("  <b>별@줍는\n사람</b>  ")).toBe("b 별 줍는 사람 /b");
+  });
+
+  it("sorts requests into being made, history and my closed ones", async () => {
+    const { env, calls } = setup();
+    const res = await get(env, player("user000001"));
+    const s = (await res.json()) as MakeState;
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    expect(calls[0]).toMatchObject({ path: "/api/p/gmg/requests", method: "GET", claims: { e: "u-user000001@players.gmg.invalid" } });
+    expect(s.active.map((r) => r.id)).toEqual(["bbbbbbbbbb"]);
+    expect(s.active[0]).toMatchObject({ place: 1, mine: true, author: "플레이어" });
+    expect(s.history.map((r) => r.id)).toEqual(["aaaaaaaaaa"]);
+    expect(s.history[0]).toMatchObject({ likes: 2, liked: true });
+    expect(s.closed.map((r) => r.id)).toEqual(["dddddddddd"]);
+    expect(s.latestVersion).toBe("c".repeat(40));
+    expect(s.me).toMatchObject({ kind: "player", canSend: true, needsApproval: false });
+    expect(s.agentOnline).toBe(true);
+  });
+
+  it("reads as itself for someone with no identity, and tells them how to send", async () => {
+    const { env, calls } = setup();
+    const s = (await (await get(env)).json()) as MakeState;
+    expect(calls[0]!.claims.e).toBe("bridge@players.gmg.invalid");
+    expect(s.me).toMatchObject({ kind: "guest", canSend: false });
+    expect(s.me.reason).toContain("로그인");
+  });
+
+  it("keeps a state made from nothing well-formed", () => {
+    const s = stateFrom({}, { kind: "guest", id: null, email: null }, setup().env);
+    expect(s).toMatchObject({ active: [], history: [], closed: [], latestVersion: null, agentOnline: false, queueLength: 0 });
+  });
+});
+
+describe("sending a prompt", () => {
+  it("goes to the queue under the player's address and nickname", async () => {
+    const { env, calls } = setup();
+    const res = await post(env, { text: "  별이 도망가게 해 줘  ", nickname: "달빛<script>" }, player("sender0001"));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: "eeeeeeeeee", status: "queued" });
+    expect(calls[0]).toMatchObject({
+      path: "/api/p/gmg/requests",
+      method: "POST",
+      claims: { e: "u-sender0001@players.gmg.invalid", n: "달빛 script" },
+      body: { text: "별이 도망가게 해 줘", anonymous: false },
+    });
+  });
+
+  it("waits for approval when the mode says so", async () => {
+    const { env, calls } = setup({ PLAYER_MODE: "approval" });
+    const res = await post(env, { text: "보스를 넣어 줘", nickname: "" }, player("sender0002"));
+    expect(await res.json()).toMatchObject({ status: "screening" });
+    expect(calls[0]).toMatchObject({ claims: { n: "플레이어" }, body: { anonymous: true } });
+  });
+
+  it("is refused without a GameDuck sign-in, when empty, and when too long", async () => {
+    const { env, calls } = setup();
+    expect((await post(env, { text: "hi" })).status).toBe(403);
+    expect((await post(env, { text: "hi" }, { "X-GMG-Guest": "guest123456" })).status).toBe(403);
+    expect((await post(env, { text: "   " }, player("sender0003"))).status).toBe(400);
+    expect((await post(env, { text: "가".repeat(601) }, player("sender0003"))).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("slows down someone who sends too often", async () => {
+    const { env } = setup();
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) statuses.push((await post(env, { text: `요청 ${i}` }, player("spammer001"))).status);
+    expect(statuses.slice(0, 10).every((s) => s === 201)).toBe(true);
+    expect(statuses[10]).toBe(429);
+    expect(allow("unit:a", 2, 0) && allow("unit:a", 2, 1)).toBe(true);
+    expect(allow("unit:a", 2, 2)).toBe(false);
+    expect(allow("unit:a", 2, 3_600_001)).toBe(true);
+  });
+
+  it("passes the service's own refusal on in its words", async () => {
+    const { env } = setup();
+    env.ONDEMENDEV = { fetch: async () => Response.json({ error: "대기 중인 요청이 5개입니다. 처리된 뒤에 보내세요" }, { status: 429 }) };
+    const res = await post(env, { text: "하나 더" }, player("sender0004"));
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { error: string }).error).toContain("5개");
+  });
+});
+
+describe("other routes", () => {
+  it("votes as the player", async () => {
+    const { env, calls } = setup();
+    const res = await handle(new Request("https://bridge.test/v1/requests/aaaaaaaaaa/like", { method: "PUT", headers: player("voter00001"), body: JSON.stringify({ liked: true }) }), env);
+    expect(await res.json()).toEqual({ liked: true, likes: 3 });
+    expect(calls[0]).toMatchObject({ path: "/api/p/gmg/requests/aaaaaaaaaa/like", method: "PUT", body: { liked: true } });
+  });
+
+  it("answers preflight and says when it is not set up", async () => {
+    const { env } = setup();
+    expect((await handle(new Request("https://bridge.test/v1/requests", { method: "OPTIONS" }), env)).status).toBe(204);
+    expect((await handle(new Request("https://bridge.test/v1/state"), { ...env, ONDEMENDEV_SECRET: "" })).status).toBe(503);
+    expect((await handle(new Request("https://bridge.test/nope"), env)).status).toBe(404);
+  });
+});
