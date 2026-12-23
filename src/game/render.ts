@@ -1,7 +1,7 @@
 // Draws a GameState on the canvas. The world is WORLD.width × WORLD.height and is scaled to fit,
 // centered, whatever the shape of the screen.
 
-import { PLAYER_SIZE, playerHalfHeight, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
+import { GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 
 const COLOR = {
   page: "#11131c",
@@ -100,10 +100,10 @@ const part = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t
 /**
  * The player, centered on (x, y): a square with two eyes that look where it is going. With `change`
  * going to 1 it becomes a woman in a dress: the square turns into her head, hair grows long, and her
- * body, arms and legs come out below.
+ * body, arms and legs come out below. `size` then makes all of her bigger.
  */
-function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec, change: number) {
-  const halfHeight = playerHalfHeight(change);
+function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec, change: number, size: number) {
+  const halfHeight = playerHalfHeight(change, 1);
   const top = y - halfHeight;
   const bottom = y + halfHeight;
   const head = mix(PLAYER_SIZE, 25, change);
@@ -112,6 +112,9 @@ function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec
   const body = bottom - chin;
 
   ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  ctx.translate(-x, -y);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
@@ -307,13 +310,13 @@ function villain(ctx: CanvasRenderingContext2D, v: Villain, clock: number) {
 
 /** Green bubbles going round the head of a player who has eaten a poop. */
 function sickness(ctx: CanvasRenderingContext2D, state: GameState, clock: number) {
-  const top = state.player.y - playerHalfHeight(state.change);
+  const top = state.player.y - playerHalfHeight(state.change, state.size);
   ctx.fillStyle = COLOR.sick;
   ctx.globalAlpha = Math.min(1, state.sick * 2);
   for (let i = 0; i < 3; i++) {
     const a = clock * 5 + (i * Math.PI * 2) / 3;
     ctx.beginPath();
-    ctx.arc(state.player.x + Math.cos(a) * 20, top - 9 + Math.sin(a) * 5, 4, 0, Math.PI * 2);
+    ctx.arc(state.player.x + Math.cos(a) * 20 * state.size, top - 9 + Math.sin(a) * 5, 4, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -364,7 +367,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
 
   // It bobs while it waits; once a round has begun it stands where the rules say.
   const idle = state.phase === "ready" ? Math.sin(extras.clock * 2.4) * 3 : 0;
-  player(ctx, state.player.x, state.player.y + idle, state.facing, state.change);
+  player(ctx, state.player.x, state.player.y + idle, state.facing, state.change, state.size);
   if (state.sick > 0) sickness(ctx, state, extras.clock);
   if (state.villain) villain(ctx, state.villain, extras.clock);
   for (const p of state.poops) if (p.age < POOP_FLIGHT) poop(ctx, p);
@@ -380,15 +383,15 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     if (ROUND_SECONDS > 0) ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
   } else if (state.phase === "ready") {
     text(ctx, "게임 만들기 게임", cx, 150, 54, COLOR.ink, "center", 800);
-    const y = paragraph(ctx, "끝난 뒤에도 별을 먹으면 점점 여자로 변해요. 빌런의 똥은 피하세요! 다음에 무엇이 될지는 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
+    const y = paragraph(ctx, "별을 먹으면 여자로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 피하세요! 다음 변화는 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
     text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
   } else {
     // The result stays at the edges: the player can still walk around and eat stars in between.
     text(ctx, "게임 종료!", cx, 34, 26, COLOR.ink, "center", 800);
     text(ctx, state.score >= extras.best && state.score > 0 ? `★ ${state.score} · 최고 기록이에요` : `★ ${state.score} · 최고 기록 ★ ${extras.best}`, cx, 66, 18, COLOR.star, "center", 600);
-    const done = state.eaten >= STARS_TO_CHANGE;
-    text(ctx, done ? "변신 완료!" : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dress, "left", 700);
-    if (state.sick > 0) text(ctx, "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
+    const steps = growthSteps(state.eaten);
+    text(ctx, steps === GROWTH_STEPS ? "변신 완료! 크기 최대" : steps > 0 ? `변신 완료! 크기 ${steps} / ${GROWTH_STEPS}` : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dress, "left", 700);
+    if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
     else if (state.villain) text(ctx, "빌런 등장! 똥 조심", 28, 64, 18, COLOR.warn, "left", 700);
     if (state.eaten === 0) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 변신" : "방향키로 이동 · 별을 먹으면 변신", cx, 400, 20, COLOR.ink, "center", 600);
     const b = RESTART_BUTTON;

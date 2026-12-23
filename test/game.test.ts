@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGame, GROWN_HEIGHT, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, WORLD, type GameState, type Input } from "../src/game/game";
+import { BIGGEST, createGame, GROWN_HEIGHT, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
 /** A repeatable random source. */
@@ -111,11 +111,56 @@ describe("the game", () => {
     expect(g.score).toBe(0);
     // The grown body stays inside the world.
     for (let i = 0; i < 200; i++) update(g, { ...idle, dir: { x: 0, y: 1 } }, 0.016, r);
-    expect(g.player.y).toBeCloseTo(WORLD.height - GROWN_HEIGHT / 2);
+    expect(g.player.y).toBeCloseTo(WORLD.height - (GROWN_HEIGHT / 2) * g.size);
     // A new round starts over as a square.
     update(g, { ...idle, action: true }, 0.016, r);
     expect(g.change).toBe(0);
     expect(g.eaten).toBe(0);
+  });
+
+  it("gets bigger with every star from the tenth on, up to a limit", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    update(g, idle, 0.016, r);
+    // Nothing else to touch: one star at a time, and no villain.
+    const eat = () => {
+      g.villainIn = 100;
+      g.stars = g.stars.map((s, i) => (i === 0 ? { ...s, x: g.player.x, y: g.player.y } : { ...s, x: 40, y: 560 }));
+      update(g, idle, 0.016, r);
+      g.stars = g.stars.map((s) => ({ ...s, x: 40, y: 560 }));
+      for (let i = 0; i < 40; i++) update(g, idle, 0.016, r);
+    };
+    for (let n = 1; n < STARS_TO_CHANGE; n++) eat();
+    expect(g.eaten).toBe(STARS_TO_CHANGE - 1);
+    expect(g.size).toBe(1);
+    for (let n = 1; n <= GROWTH_STEPS; n++) {
+      const before = g.size;
+      eat();
+      expect(g.size).toBeGreaterThan(before);
+    }
+    expect(g.size).toBeCloseTo(BIGGEST);
+    eat();
+    eat();
+    expect(g.size).toBeCloseTo(BIGGEST);
+    // The big body stays inside the world and reaches further.
+    g.player = { x: 480, y: 300 };
+    g.stars = [{ id: 5000, x: 480 + PLAYER_SIZE, y: 300, age: 1 }];
+    const eaten = g.eaten;
+    update(g, idle, 0.016, r);
+    expect(g.eaten).toBeGreaterThan(eaten);
+    for (let i = 0; i < 200; i++) update(g, { ...idle, dir: { x: 1, y: 1 } }, 0.016, r);
+    expect(g.player.x).toBeCloseTo(WORLD.width - (PLAYER_SIZE / 2) * g.size);
+    expect(g.player.y).toBeCloseTo(WORLD.height - (GROWN_HEIGHT / 2) * g.size);
+    // A poop takes a step back, however many stars were eaten beyond the limit.
+    g.player = { x: 480, y: 300 };
+    g.stars = g.stars.map((s) => ({ ...s, x: 40, y: 560 }));
+    g.poops = [{ x: 480, y: 300, from: { x: 0, y: 0 }, age: POOP_FLIGHT }];
+    for (let i = 0; i < 40; i++) update(g, idle, 0.016, r);
+    expect(g.size).toBeLessThan(BIGGEST - 0.05);
+    expect(g.score).toBe(0);
+    startRound(g, r);
+    expect(g.size).toBe(1);
   });
 
   it("after the end, a press walks unless it is on the restart button", () => {
@@ -167,7 +212,7 @@ describe("the game", () => {
     const r = seeded();
     startRound(g, r);
     update(g, idle, 0.016, r);
-    g.eaten = STARS_TO_CHANGE + 3;
+    g.eaten = STARS_TO_CHANGE;
     g.change = 1;
     g.poops = [{ x: g.player.x, y: g.player.y, from: { x: 0, y: 0 }, age: 0 }];
     update(g, idle, 0.016, r);

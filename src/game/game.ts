@@ -5,8 +5,8 @@
 // over as soon as it starts, so a round now has no time at all. The same player asked for stars to turn
 // the square into a woman little by little, so after the end the player can still walk around and eat
 // stars: those change the body, never the score. Another asked for a villain who scatters poop: eating
-// one undoes a star's worth of the change and slows the player for a while. Everything else is meant to
-// come from players.
+// one undoes a star's worth of the change and slows the player for a while. And another asked to get
+// bigger and bigger from the tenth star on. Everything else is meant to come from players.
 
 export const WORLD = { width: 960, height: 600 } as const;
 /** 0: the round is over on the first step after it starts. */
@@ -19,6 +19,12 @@ export const STAR_COUNT = 5;
 export const STARS_TO_CHANGE = 10;
 /** How tall the player is once fully changed. */
 export const GROWN_HEIGHT = 84;
+/** Steps of getting bigger, one per star from the one that completes the change. */
+export const GROWTH_STEPS = 15;
+/** How many times its usual size the player is after all of them. */
+export const BIGGEST = 2.2;
+/** How much bigger (in times its usual size) the player gets per second, so growing is seen. */
+const GROW_SPEED = 0.3;
 /** How much of the change is shown per second, so each star is seen to do its part. */
 const CHANGE_SPEED = 0.4;
 export const VILLAIN_SIZE = 46;
@@ -92,6 +98,8 @@ export interface GameState {
   eaten: number;
   /** How far the body has changed: 0 a square, 1 a woman. Follows `eaten` smoothly. */
   change: number;
+  /** How many times its usual size the body is, 1..BIGGEST. Follows `eaten` smoothly. */
+  size: number;
   timeLeft: number;
   /** Seconds since this phase began. */
   phaseTime: number;
@@ -114,8 +122,11 @@ export type Random = () => number;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Half the player's height: it grows taller as the body changes. */
-export const playerHalfHeight = (change: number) => (PLAYER_SIZE + (GROWN_HEIGHT - PLAYER_SIZE) * change) / 2;
+/** Half the player's height: it grows taller as the body changes, and then bigger all over. */
+export const playerHalfHeight = (change: number, size: number) => ((PLAYER_SIZE + (GROWN_HEIGHT - PLAYER_SIZE) * change) / 2) * size;
+
+/** Steps of getting bigger that `eaten` stars are worth, 0..GROWTH_STEPS. */
+export const growthSteps = (eaten: number) => clamp(eaten - STARS_TO_CHANGE + 1, 0, GROWTH_STEPS);
 
 /** Whether `p` is on the restart button, or within `around` of it. */
 function onRestart(p: Vec, around = 0): boolean {
@@ -150,6 +161,7 @@ export function createGame(): GameState {
     score: 0,
     eaten: 0,
     change: 0,
+    size: 1,
     timeLeft: ROUND_SECONDS,
     phaseTime: 0,
     nextStarId: 1,
@@ -163,6 +175,7 @@ export function startRound(state: GameState, random: Random): void {
   state.score = 0;
   state.eaten = 0;
   state.change = 0;
+  state.size = 1;
   state.timeLeft = ROUND_SECONDS;
   state.sparks = [];
   state.villain = null;
@@ -189,8 +202,8 @@ function heading(state: GameState, input: Input): Vec {
 
 /** Whether something round at `p` touches the player: a tall body touches with its whole height. */
 function touchesPlayer(state: GameState, p: Vec, radius: number): boolean {
-  const half = PLAYER_SIZE / 2;
-  const dy = Math.max(0, Math.abs(p.y - state.player.y) - (playerHalfHeight(state.change) - half));
+  const half = (PLAYER_SIZE / 2) * state.size;
+  const dy = Math.max(0, Math.abs(p.y - state.player.y) - (playerHalfHeight(state.change, state.size) - half));
   return Math.hypot(p.x - state.player.x, dy) <= radius + half;
 }
 
@@ -241,8 +254,8 @@ function villainAndPoop(state: GameState, dt: number, random: Random): void {
     p.age += dt;
     if (p.age >= POOP_LIFE) return false;
     if (p.age < POOP_FLIGHT || !touchesPlayer(state, p, POOP_RADIUS * 0.8)) return true;
-    // Stars beyond the full change do not shield it: every poop is seen to cost something.
-    state.eaten = Math.max(0, Math.min(state.eaten, STARS_TO_CHANGE) - 1);
+    // Stars beyond the biggest size do not shield it: every poop is seen to cost something.
+    state.eaten = Math.max(0, Math.min(state.eaten, STARS_TO_CHANGE + GROWTH_STEPS - 1) - 1);
     state.sick = SICK_SECONDS;
     return false;
   });
@@ -252,11 +265,13 @@ function villainAndPoop(state: GameState, dt: number, random: Random): void {
 function walkAndEat(state: GameState, input: Input, dt: number, random: Random): number {
   const goal = Math.min(1, state.eaten / STARS_TO_CHANGE);
   state.change += clamp(goal - state.change, -CHANGE_SPEED * dt, CHANGE_SPEED * dt);
+  const size = 1 + ((BIGGEST - 1) * growthSteps(state.eaten)) / GROWTH_STEPS;
+  state.size += clamp(size - state.size, -GROW_SPEED * dt, GROW_SPEED * dt);
   const speed = PLAYER_SPEED * (state.sick > 0 ? SICK_SPEED : 1);
   const h = heading(state, input);
   if (h.x !== 0 || h.y !== 0) state.facing = h;
-  const half = PLAYER_SIZE / 2;
-  const halfHeight = playerHalfHeight(state.change);
+  const half = (PLAYER_SIZE / 2) * state.size;
+  const halfHeight = playerHalfHeight(state.change, state.size);
   state.player.x = clamp(state.player.x + h.x * speed * dt, half, WORLD.width - half);
   state.player.y = clamp(state.player.y + h.y * speed * dt, halfHeight, WORLD.height - halfHeight);
 
