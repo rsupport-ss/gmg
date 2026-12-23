@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGame, GROWN_HEIGHT, PLAYER_SIZE, RESTART_BUTTON, ROUND_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, WORLD, type GameState, type Input } from "../src/game/game";
+import { createGame, GROWN_HEIGHT, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
 /** A repeatable random source. */
@@ -135,6 +135,72 @@ describe("the game", () => {
     const button = { x: RESTART_BUTTON.x + 10, y: RESTART_BUTTON.y + 10 };
     update(g, { ...idle, target: button, action: true, press: button }, 0.016, r);
     expect(g.phase).toBe("playing");
+  });
+
+  it("sends a villain who scatters poop inside the field, walks off and comes back", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    const visits: boolean[] = [];
+    let thrown = 0;
+    for (let i = 0; i < (VILLAIN_AWAY * 2 + VILLAIN_STAY + 8) * 50; i++) {
+      const before = g.poops.length;
+      update(g, idle, 0.02, r);
+      if (g.poops.length > before) thrown++;
+      if (i * 0.02 < VILLAIN_AWAY - 0.1) expect(g.villain).toBeNull();
+      const here = g.villain !== null;
+      if (here !== (visits.at(-1) ?? false)) visits.push(here);
+      for (const p of g.poops) {
+        expect(p.x).toBeGreaterThanOrEqual(40);
+        expect(p.x).toBeLessThanOrEqual(WORLD.width - 40);
+        expect(p.y).toBeGreaterThanOrEqual(110);
+        expect(p.y).toBeLessThan(RESTART_BUTTON.y);
+        expect(p.age).toBeLessThan(POOP_LIFE);
+      }
+    }
+    expect(visits).toEqual([true, false, true]);
+    expect(thrown).toBeGreaterThan(4);
+  });
+
+  it("punishes eating a landed poop: one step of the change back, and slow for a while", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    update(g, idle, 0.016, r);
+    g.eaten = STARS_TO_CHANGE + 3;
+    g.change = 1;
+    g.poops = [{ x: g.player.x, y: g.player.y, from: { x: 0, y: 0 }, age: 0 }];
+    update(g, idle, 0.016, r);
+    // Still in the air.
+    expect(g.sick).toBe(0);
+    g.stars = g.stars.map((s) => ({ ...s, x: 40, y: 560 }));
+    g.poops[0]!.age = POOP_FLIGHT;
+    update(g, idle, 0.016, r);
+    expect(g.poops).toHaveLength(0);
+    expect(g.eaten).toBe(STARS_TO_CHANGE - 1);
+    expect(g.sick).toBe(SICK_SECONDS);
+    expect(g.score).toBe(0);
+    const right = { ...idle, dir: { x: 1, y: 0 } };
+    let x = g.player.x;
+    update(g, right, 0.016, r);
+    const slow = g.player.x - x;
+    // The body goes back smoothly, not at once.
+    expect(g.change).toBeLessThan(1);
+    expect(g.change).toBeGreaterThan(0.95);
+    g.sick = 0;
+    x = g.player.x;
+    update(g, right, 0.016, r);
+    expect(g.player.x - x).toBeGreaterThan(slow * 2);
+    // Nothing left to take away: it never goes below zero.
+    g.eaten = 0;
+    g.poops = [{ x: g.player.x, y: g.player.y, from: { x: 0, y: 0 }, age: POOP_FLIGHT }];
+    update(g, idle, 0.016, r);
+    expect(g.eaten).toBe(0);
+    // A new round forgets it all.
+    startRound(g, r);
+    expect(g.sick).toBe(0);
+    expect(g.poops).toHaveLength(0);
+    expect(g.villain).toBeNull();
   });
 
   it("ends when time runs out, once, and restarts only after a short pause", () => {
