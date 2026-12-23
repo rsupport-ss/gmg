@@ -2,6 +2,7 @@
 // centered, whatever the shape of the screen.
 
 import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, VILLAIN_WORTH, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
+import { RECIPE } from "./recipe";
 
 const COLOR = {
   page: "#11131c",
@@ -27,6 +28,8 @@ const COLOR = {
   sick: "#9bd46a",
   dead: "#8f9a78",
   deadEdge: "#5f684c",
+  recipe: "#c3c6d4",
+  recipeHead: "#e8c979",
 };
 
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif';
@@ -386,6 +389,50 @@ function sickness(ctx: CanvasRenderingContext2D, state: GameState, clock: number
   ctx.globalAlpha = 1;
 }
 
+/** The largest size up to `size` at which each of `lines` fits in `maxWidth`. */
+function sizeToFit(ctx: CanvasRenderingContext2D, lines: readonly string[], size: number, maxWidth: number): number {
+  ctx.font = `600 ${size}px ${FONT}`;
+  return size * Math.min(1, maxWidth / Math.max(...lines.map((l) => ctx.measureText(l).width)));
+}
+
+const RECIPE_STEPS = RECIPE.steps.map((s, i) => `${i + 1}. ${s}`);
+
+/** The recipe written on the floor of the field, under everything that moves: ingredients left, steps right. */
+function recipeOnField(ctx: CanvasRenderingContext2D, top: number) {
+  text(ctx, `${RECIPE.title} (${RECIPE.size})`, WORLD.width / 2, top, 26, COLOR.recipeHead, "center", 800);
+  const row = (i: number) => top + 84 + i * 30;
+  text(ctx, "재료", 90, top + 46, 21, COLOR.recipeHead, "left", 700);
+  RECIPE.ingredients.forEach(([name, amount], i) => {
+    text(ctx, name, 90, row(i), 21, COLOR.recipe, "left");
+    text(ctx, amount, 330, row(i), 21, COLOR.recipe, "right");
+  });
+  text(ctx, "만들기", 510, top + 46, 21, COLOR.recipeHead, "left", 700);
+  const size = sizeToFit(ctx, RECIPE_STEPS, 23, WORLD.width - 510 - 40);
+  RECIPE_STEPS.forEach((s, i) => text(ctx, s, 510, top + 84 + i * 42, size, COLOR.recipe, "left"));
+}
+
+/** Room (CSS pixels) needed above and below the field to write the recipe there instead of on it. */
+const RECIPE_ROOM = 220;
+
+/** On a tall screen the field is small and the space around it empty: ingredients above it, steps below. */
+function recipeAround(ctx: CanvasRenderingContext2D, width: number, view: View) {
+  const w = Math.min(width - 40, 520);
+  const left = (width - w) / 2;
+  const top = view.offsetY - 156;
+  text(ctx, RECIPE.title, width / 2, top, 21, COLOR.recipeHead, "center", 800);
+  text(ctx, `재료 · ${RECIPE.size}`, width / 2, top + 27, 14, COLOR.dim);
+  const column = (w - 28) / 2;
+  RECIPE.ingredients.forEach(([name, amount], i) => {
+    const x = left + (i % 2) * (column + 28);
+    const y = top + 58 + Math.floor(i / 2) * 25;
+    text(ctx, name, x, y, 15, COLOR.recipe, "left");
+    text(ctx, amount, x + column, y, 15, COLOR.recipe, "right");
+  });
+  const under = view.offsetY + WORLD.height * view.scale;
+  const size = sizeToFit(ctx, RECIPE_STEPS, 16, w);
+  RECIPE_STEPS.forEach((s, i) => text(ctx, s, left, under + 20 + i * 24, size, COLOR.recipe, "left"));
+}
+
 export interface Extras {
   /** The best score this player has made in this visit (or their platform best, once known). */
   best: number;
@@ -398,6 +445,9 @@ export interface Extras {
 export function render(ctx: CanvasRenderingContext2D, width: number, height: number, view: View, state: GameState, extras: Extras): void {
   ctx.fillStyle = COLOR.page;
   ctx.fillRect(0, 0, width, height);
+  // The recipe is always somewhere on the screen, whatever its shape and whatever is going on.
+  const around = view.offsetY >= RECIPE_ROOM;
+  if (around) recipeAround(ctx, width, view);
 
   ctx.save();
   ctx.translate(view.offsetX, view.offsetY);
@@ -411,6 +461,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
 
   ctx.fillStyle = COLOR.dot;
   for (let y = 30; y < WORLD.height; y += 40) for (let x = 30; x < WORLD.width; x += 40) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+  if (!around) recipeOnField(ctx, state.phase === "ready" ? 178 : 112);
 
   if (state.phase !== "ready") {
     for (const s of state.stars) {
@@ -444,6 +495,8 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     ctx.fillStyle = COLOR.page;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
     ctx.globalAlpha = 1;
+    // Not the recipe: that stays readable.
+    if (!around) recipeOnField(ctx, 112);
   }
   // Lying down it is as wide as it was tall: keep all of it on the field.
   const reach = playerHalfHeight(state.change, state.size) * fall;
@@ -462,9 +515,9 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     ctx.fillStyle = left <= 5 ? COLOR.warn : COLOR.player;
     if (ROUND_SECONDS > 0) ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
   } else if (state.phase === "ready") {
-    text(ctx, "게임 만들기 게임", cx, 150, 54, COLOR.ink, "center", 800);
-    const y = paragraph(ctx, "별을 먹으면 공룡으로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 3개 먹으면 사망! 빌런은 잡아먹을 수 있어요. 다음 변화는 프롬프트로.", cx, 222, 21, COLOR.dim, 620);
-    text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
+    text(ctx, "게임 만들기 게임", cx, around ? 150 : 56, around ? 54 : 44, COLOR.ink, "center", 800);
+    const y = paragraph(ctx, "별을 먹으면 공룡으로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 3개 먹으면 사망! 빌런은 잡아먹을 수 있어요. 다음 변화는 프롬프트로.", cx, around ? 222 : 104, around ? 21 : 19, COLOR.dim, around ? 620 : 800);
+    text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, around ? Math.max(y + 150, 440) : 530, 22, COLOR.player, "center", 700);
   } else {
     // The result stays at the edges: the player can still walk around and eat stars in between.
     text(ctx, "게임 종료!", cx, 34, 26, COLOR.ink, "center", 800);
@@ -479,14 +532,15 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
       ctx.shadowColor = COLOR.page;
       ctx.shadowBlur = 12;
       for (let i = 0; i < 3; i++) {
-        text(ctx, "똥독으로 사망", cx, 150, 60, COLOR.warn, "center", 800);
-        text(ctx, `똥을 ${DEADLY_POOPS}개나 먹었어요`, cx, 206, 22, COLOR.ink, "center", 600);
+        // Under the recipe where that is on the field.
+        text(ctx, "똥독으로 사망", cx, around ? 150 : 440, around ? 60 : 38, COLOR.warn, "center", 800);
+        text(ctx, `똥을 ${DEADLY_POOPS}개나 먹었어요`, cx, around ? 206 : 474, around ? 22 : 18, COLOR.ink, "center", 600);
       }
       ctx.restore();
     } else if (state.gulp > 0) text(ctx, `빌런을 잡아먹었다! 변신 +${VILLAIN_WORTH}`, 28, 64, 18, COLOR.villain, "left", 700);
     else if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
     else if (state.villain) text(ctx, "빌런 등장! 잡아먹기 · 똥 조심", 28, 64, 18, COLOR.warn, "left", 700);
-    if (state.eaten === 0 && !state.dead) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 공룡 변신" : "방향키로 이동 · 별을 먹으면 공룡 변신", cx, 400, 20, COLOR.ink, "center", 600);
+    if (state.eaten === 0 && !state.dead) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 공룡 변신" : "방향키로 이동 · 별을 먹으면 공룡 변신", cx, around ? 400 : 464, 20, COLOR.ink, "center", 600);
     const b = RESTART_BUTTON;
     roundRect(ctx, b.x, b.y, b.width, b.height, 14);
     ctx.fillStyle = COLOR.player;

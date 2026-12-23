@@ -7,7 +7,8 @@
 // those change the body, never the score. It first became a woman; a later player made it a dinosaur.
 // Another asked for a villain who scatters poop: eating one undoes a star's worth of the change and slows
 // the player for a while; the third one in a round is deadly. And another asked to get bigger and bigger
-// from the tenth star on, and another to catch and eat the villain itself. Everything else is meant to
+// from the tenth star on, and another to catch and eat the villain itself. A cheesecake recipe a player
+// asked for is always on the screen (recipe.ts); it changes no rule. Everything else is meant to
 // come from players.
 
 export const WORLD = { width: 960, height: 600 } as const;
