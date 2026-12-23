@@ -79,14 +79,14 @@ function frame(now: number) {
   // A step never covers more than 50 ms, so a tab that was in the background does not jump ahead.
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  // The game waits while the panel is open: the round's clock does not run under it.
+  // The game waits while the panel is open: no monster moves under it.
   if (!panel.open) {
     const before = state.phase;
     const result = update(state, input.read(), dt, Math.random);
     if (before !== "playing" && state.phase === "playing") track("round_start");
     if (result.ended) {
       best = Math.max(best, state.score);
-      track("round_end", { score: state.score });
+      track("round_end", { score: state.score, won: state.won, level: state.rpg.level });
       void submitScore(state.score).then((b) => {
         if (b !== null) best = Math.max(best, b);
       });
