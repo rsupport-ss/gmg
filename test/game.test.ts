@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
+import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, HOME_ASK_SECONDS, HOME_BUTTON, HOME_OFF_SECONDS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
 
-const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
+const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null, home: false };
 /** A repeatable random source. */
 function seeded(seed = 1) {
   let s = seed;
@@ -23,6 +23,63 @@ function win(g: GameState) {
   g.phaseTime = 0;
   g.won = true;
 }
+
+describe("going home", () => {
+  const press = { x: HOME_BUTTON.x + 10, y: HOME_BUTTON.y + 10 };
+  const tap = { ...idle, action: true, press };
+
+  it("switches the game off at the second press and counts the round once", () => {
+    for (const go of [tap, { ...idle, home: true }]) {
+      const g = createGame();
+      const r = seeded();
+      startQuietRound(g, r);
+      g.score = 12;
+      expect(update(g, go, 0.016, r).ended).toBe(false);
+      expect(g.phase).toBe("playing");
+      expect(update(g, go, 0.016, r).ended).toBe(true);
+      expect(g.phase).toBe("off");
+      expect(g.score).toBe(12);
+      expect(update(g, idle, 0.016, r).ended).toBe(false);
+    }
+  });
+
+  it("forgets a single press", () => {
+    const g = createGame();
+    const r = seeded();
+    startQuietRound(g, r);
+    update(g, tap, 0.016, r);
+    for (let t = 0; t < HOME_ASK_SECONDS + 0.1; t += 0.05) update(g, idle, 0.05, r);
+    update(g, tap, 0.016, r);
+    expect(g.phase).toBe("playing");
+  });
+
+  it("works after the end too, without counting the round again", () => {
+    const g = createGame();
+    const r = seeded();
+    startQuietRound(g, r);
+    win(g);
+    g.phaseTime = 5;
+    update(g, tap, 0.016, r);
+    expect(g.phase).toBe("over");
+    expect(update(g, tap, 0.016, r).ended).toBe(false);
+    expect(g.phase).toBe("off");
+  });
+
+  it("stays off until it is switched on, and then waits at the title", () => {
+    const g = createGame();
+    const r = seeded();
+    startQuietRound(g, r);
+    g.score = 12;
+    update(g, tap, 0.016, r);
+    update(g, tap, 0.016, r);
+    update(g, tap, 0.016, r);
+    expect(g.phase).toBe("off");
+    for (let t = 0; t < HOME_OFF_SECONDS; t += 0.05) update(g, { ...idle, dir: { x: 1, y: 0 } }, 0.05, r);
+    expect(g.phase).toBe("off");
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(g).toEqual(createGame());
+  });
+});
 
 describe("the game", () => {
   it("waits for the player, then starts a round with stars", () => {
