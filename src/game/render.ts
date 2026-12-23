@@ -5,6 +5,7 @@ import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight,
 import { CLICK_HINT, KEYS_HINT } from "./input";
 import { RECIPE } from "./recipe";
 import { drawHomeButton, drawOff } from "./renderHome";
+import { drawLoading } from "./renderLoading";
 import { drawActors, drawFloaters, drawLand, drawStatus, drawSword, groundColor } from "./renderRpg";
 import { QUESTS } from "./rpg";
 
@@ -463,6 +464,13 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
 
   if (state.phase === "off") {
     drawOff(ctx, state, extras.clock, extras.touch, around ? null : () => recipeOnField(ctx, 124));
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  if (state.phase === "loading") {
+    drawLoading(ctx, state, extras.clock, around ? null : () => recipeOnField(ctx, 124), (x, y) => player(ctx, x, y, { x: 1, y: 0 }, 1, 0, 1, 0));
     ctx.restore();
     ctx.restore();
     return;
