@@ -1,7 +1,7 @@
 // Draws a GameState on the canvas. The world is WORLD.width × WORLD.height and is scaled to fit,
 // centered, whatever the shape of the screen.
 
-import { GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
+import { GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 
 const COLOR = {
   page: "#11131c",
@@ -12,10 +12,10 @@ const COLOR = {
   player: "#ffd166",
   playerEdge: "#e0a93a",
   eye: "#11131c",
-  hair: "#8a4b32",
-  dress: "#f2789f",
-  dressEdge: "#c9527a",
-  lips: "#d9455f",
+  dino: "#4fb86a",
+  dinoEdge: "#2f7f49",
+  belly: "#d9efb0",
+  spike: "#ff9f5a",
   star: "#7ee0c3",
   spark: "#ffffff",
   warn: "#ff7b6b",
@@ -97,132 +97,178 @@ const mix = (from: number, to: number, t: number) => from + (to - from) * t;
 /** How far `t` is through the part `from`..`to`, 0..1. */
 const part = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
 
+/** The color `t` of the way from one "#rrggbb" to another. */
+function blend(from: string, to: string, t: number): string {
+  const at = (c: string, i: number) => parseInt(c.slice(i, i + 2), 16);
+  return `rgb(${[1, 3, 5].map((i) => Math.round(mix(at(from, i), at(to, i), t))).join(", ")})`;
+}
+
+/** How far in front of its middle the grown dinosaur's head is. */
+const HEAD_FORWARD = 14;
+
 /**
  * The player, centered on (x, y): a square with two eyes that look where it is going. With `change`
- * going to 1 it becomes a woman in a dress: the square turns into her head, hair grows long, and her
- * body, arms and legs come out below. `size` then makes all of her bigger.
+ * going to 1 it becomes a dinosaur seen from the side: the square turns green and into its head, and a
+ * body with a tail, legs, tiny arms and a row of spikes comes out. `size` then makes all of it bigger.
  */
-function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec, change: number, size: number) {
+function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec, side: 1 | -1, change: number, size: number) {
   const halfHeight = playerHalfHeight(change, 1);
-  const top = y - halfHeight;
-  const bottom = y + halfHeight;
-  const head = mix(PLAYER_SIZE, 25, change);
-  const headY = top + head / 2;
-  const chin = top + head;
-  const body = bottom - chin;
+  const halfWidth = playerHalfWidth(change, 1);
+  const top = -halfHeight;
+  const bottom = halfHeight;
+  const headW = mix(PLAYER_SIZE, 40, change);
+  const headH = mix(PLAYER_SIZE, 29, change);
+  const headX = HEAD_FORWARD * change;
+  const chin = top + headH;
+  const skin = blend(COLOR.player, COLOR.dino, part(change, 0, 0.6));
+  const edge = blend(COLOR.playerEdge, COLOR.dinoEdge, part(change, 0, 0.6));
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(size, size);
-  ctx.translate(-x, -y);
+  // Drawn looking right; everything below is in that direction.
+  ctx.scale(size * side, size);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  ctx.lineWidth = mix(2.5, 2, change);
+  ctx.strokeStyle = edge;
 
-  // Long hair, behind everything.
-  const hair = part(change, 0, 0.8);
-  if (hair > 0) {
-    const w = head + 7 * hair;
-    ctx.globalAlpha = part(change, 0, 0.1);
-    roundRect(ctx, x - w / 2, top - 3 * hair, w, head * mix(0.7, 1.55, hair), mix(9, 12, hair));
-    ctx.fillStyle = COLOR.hair;
+  const paint = (color: string) => {
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  if (change > 0) {
+    const body = bottom - chin;
+    const bodyW = mix(24, 36, change);
+    const bodyX = -4 * change;
+    const bodyY = chin + body * 0.36;
+    const bodyH = body * 0.5 + 5 * change;
+    const back = bodyX - bodyW / 2;
+
+    // Spikes down the back of the head and body, behind both.
+    const spike = part(change, 0.3, 0.8);
+    if (spike > 0) {
+      ctx.fillStyle = COLOR.spike;
+      for (const [sx, sy, turn] of [
+        [headX - headW / 2 + 6, top + 4, -0.7],
+        [headX - headW / 2 + 1, top + headH * 0.55, -1.3],
+        [back + 5, bodyY - bodyH * 0.55, -1.0],
+        [back + 1, bodyY - bodyH * 0.1, -1.4],
+      ] as const) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(turn);
+        ctx.beginPath();
+        ctx.moveTo(-6, 3);
+        ctx.lineTo(0, -8 * spike);
+        ctx.lineTo(6, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // The tail, its tip up at the very back.
+    ctx.beginPath();
+    ctx.moveTo(bodyX, bodyY - bodyH * 0.1);
+    ctx.quadraticCurveTo(back - 2, bodyY + bodyH * 0.35, -halfWidth + 1, bodyY - bodyH * 0.05);
+    ctx.quadraticCurveTo(-halfWidth + 2, bodyY + bodyH * 0.95, bodyX, bodyY + bodyH * 0.85);
+    ctx.closePath();
+    paint(skin);
+
+    // Legs, stepping with the distance walked.
+    const stride = Math.sin((x + y * 0.7) / 11) * 5 * change;
+    for (const [lx, lift] of [[bodyX + 9, Math.max(0, -stride)], [bodyX - 7, Math.max(0, stride)]] as const) {
+      const foot = bottom - 1 - lift;
+      const hip = bodyY + bodyH * 0.45;
+      const h = Math.max(2, foot - hip);
+      roundRect(ctx, lx - 6, hip, 14, h, Math.min(5, h / 2));
+      paint(skin);
+    }
+
+    ctx.beginPath();
+    ctx.ellipse(bodyX, bodyY, bodyW / 2, bodyH, 0, 0, Math.PI * 2);
+    paint(skin);
+    ctx.globalAlpha = part(change, 0.2, 0.6);
+    ctx.fillStyle = COLOR.belly;
+    ctx.beginPath();
+    ctx.ellipse(bodyX + bodyW * 0.2, bodyY + bodyH * 0.12, bodyW * 0.24, bodyH * 0.72, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
-  }
 
-  if (body > 0.5) {
-    const waist = chin + body * 0.36;
-    const hem = chin + body * 0.72;
-    // Legs, then arms, then the dress over them.
-    ctx.strokeStyle = COLOR.player;
-    ctx.lineWidth = 4.5;
-    for (const side of [-1, 1]) {
+    // A tiny arm.
+    const arm = part(change, 0.3, 0.7);
+    if (arm > 0) {
+      const ax = bodyX + bodyW * 0.3;
+      const ay = bodyY + 1;
       ctx.beginPath();
-      ctx.moveTo(x + side * 4.5, hem - 2);
-      ctx.lineTo(x + side * 4.5, bottom - 2.5);
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax + 9 * arm, ay + 2 * arm);
+      ctx.lineTo(ax + 11 * arm, ay + 6 * arm);
+      ctx.lineWidth = 7;
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x + side * 7, chin + body * 0.12);
-      ctx.lineTo(x + side * mix(8, 14, change), chin + body * 0.46);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = skin;
       ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = edge;
     }
-    ctx.beginPath();
-    ctx.moveTo(x - 8, chin + body * 0.04);
-    ctx.lineTo(x + 8, chin + body * 0.04);
-    ctx.quadraticCurveTo(x + 8, waist - body * 0.08, x + mix(8, 5.5, change), waist);
-    ctx.quadraticCurveTo(x + 9, hem - body * 0.2, x + mix(8, 15, change), hem);
-    ctx.quadraticCurveTo(x, hem + 3, x - mix(8, 15, change), hem);
-    ctx.quadraticCurveTo(x - 9, hem - body * 0.2, x - mix(8, 5.5, change), waist);
-    ctx.quadraticCurveTo(x - 8, waist - body * 0.08, x - 8, chin + body * 0.04);
-    ctx.closePath();
-    ctx.fillStyle = COLOR.dress;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = COLOR.dressEdge;
-    ctx.stroke();
   }
 
-  roundRect(ctx, x - head / 2, top, head, head, mix(9, head / 2 - 0.5, change));
-  ctx.fillStyle = COLOR.player;
-  ctx.fill();
-  ctx.lineWidth = mix(2.5, 1.5, change);
-  ctx.strokeStyle = COLOR.playerEdge;
-  ctx.stroke();
+  roundRect(ctx, headX - headW / 2, top, headW, headH, mix(9, 12, change));
+  paint(skin);
 
-  // A fringe over the forehead.
-  if (hair > 0) {
-    ctx.save();
-    roundRect(ctx, x - head / 2 - 1, top - 1, head + 2, head + 2, mix(9, head / 2, change));
-    ctx.clip();
-    ctx.fillStyle = COLOR.hair;
-    ctx.fillRect(x - head / 2 - 1, top - 1, head + 2, 1 + head * 0.26 * hair);
-    ctx.restore();
-  }
-
-  const k = head / PLAYER_SIZE;
-  const faceX = x + facing.x * 5 * k;
-  const faceY = headY + (mix(-2, 1, change) + facing.y * mix(5, 2.5, change)) * k;
-  const lashes = part(change, 0.4, 0.7);
-  for (const side of [-1, 1]) {
-    const ex = faceX + side * 6.5 * k;
+  // Eyes: the far one goes out of sight as the head turns to the side, the near one grows.
+  const ahead = facing.x * side;
+  const faceX = headX + ahead * mix(5, 1.5, change);
+  const faceY = mix(top + headH / 2 - 2, top + 10, change) + facing.y * mix(5, 1.5, change);
+  const far = 1 - part(change, 0.2, 0.5);
+  if (far > 0) {
+    ctx.globalAlpha = far;
     ctx.fillStyle = COLOR.eye;
     ctx.beginPath();
-    ctx.arc(ex, faceY, 3 * k, 0, Math.PI * 2);
+    ctx.arc(faceX + 6.5, faceY, 3, 0, Math.PI * 2);
     ctx.fill();
-    if (lashes > 0) {
-      ctx.globalAlpha = lashes;
-      ctx.strokeStyle = COLOR.eye;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(ex + side * 1.5, faceY - 1.5);
-      ctx.lineTo(ex + side * 4, faceY - 3.5);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-  }
-  if (lashes > 0) {
-    ctx.globalAlpha = lashes;
-    ctx.strokeStyle = COLOR.lips;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(faceX, faceY + 3.6, 2.4, 0.2 * Math.PI, 0.8 * Math.PI);
-    ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  const eyeX = faceX - mix(6.5, 3, change);
+  const white = part(change, 0.4, 0.8);
+  if (white > 0) {
+    ctx.fillStyle = COLOR.ink;
+    ctx.beginPath();
+    ctx.arc(headX - 3, top + 10, 6 * white, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = COLOR.eye;
+  ctx.beginPath();
+  ctx.arc(eyeX, faceY, 3, 0, Math.PI * 2);
+  ctx.fill();
 
-  // A ribbon to finish.
-  const ribbon = part(change, 0.75, 1);
-  if (ribbon > 0) {
-    const rx = x + head * 0.36;
-    const ry = top + 1;
-    ctx.fillStyle = COLOR.dress;
-    for (const side of [-1, 1]) {
+  // Nostril, and a mouth with two teeth.
+  const mouth = part(change, 0.4, 0.8);
+  if (mouth > 0) {
+    const front = headX + headW / 2;
+    const my = top + headH * 0.68;
+    ctx.globalAlpha = mouth;
+    ctx.fillStyle = COLOR.dinoEdge;
+    ctx.beginPath();
+    ctx.arc(front - 6, top + 10, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(front - 1, my);
+    ctx.quadraticCurveTo(front - 12, my + 3, front - 23, my - 2);
+    ctx.stroke();
+    ctx.fillStyle = COLOR.ink;
+    for (const tx of [front - 7, front - 14]) {
       ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(rx + side * 7 * ribbon, ry - 4 * ribbon);
-      ctx.lineTo(rx + side * 7 * ribbon, ry + 4 * ribbon);
+      ctx.moveTo(tx - 2.5, my + 1);
+      ctx.lineTo(tx + 2.5, my + 1);
+      ctx.lineTo(tx, my + 5.5);
       ctx.closePath();
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
@@ -311,12 +357,14 @@ function villain(ctx: CanvasRenderingContext2D, v: Villain, clock: number) {
 /** Green bubbles going round the head of a player who has eaten a poop. */
 function sickness(ctx: CanvasRenderingContext2D, state: GameState, clock: number) {
   const top = state.player.y - playerHalfHeight(state.change, state.size);
+  // The dinosaur's head is at its front, not over its middle.
+  const headX = state.player.x + state.side * HEAD_FORWARD * state.change * state.size;
   ctx.fillStyle = COLOR.sick;
   ctx.globalAlpha = Math.min(1, state.sick * 2);
   for (let i = 0; i < 3; i++) {
     const a = clock * 5 + (i * Math.PI * 2) / 3;
     ctx.beginPath();
-    ctx.arc(state.player.x + Math.cos(a) * 20 * state.size, top - 9 + Math.sin(a) * 5, 4, 0, Math.PI * 2);
+    ctx.arc(headX + Math.cos(a) * 20 * state.size, top - 9 + Math.sin(a) * 5, 4, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -367,7 +415,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
 
   // It bobs while it waits; once a round has begun it stands where the rules say.
   const idle = state.phase === "ready" ? Math.sin(extras.clock * 2.4) * 3 : 0;
-  player(ctx, state.player.x, state.player.y + idle, state.facing, state.change, state.size);
+  player(ctx, state.player.x, state.player.y + idle, state.facing, state.side, state.change, state.size);
   if (state.sick > 0) sickness(ctx, state, extras.clock);
   if (state.villain) villain(ctx, state.villain, extras.clock);
   for (const p of state.poops) if (p.age < POOP_FLIGHT) poop(ctx, p);
@@ -383,17 +431,17 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     if (ROUND_SECONDS > 0) ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
   } else if (state.phase === "ready") {
     text(ctx, "게임 만들기 게임", cx, 150, 54, COLOR.ink, "center", 800);
-    const y = paragraph(ctx, "별을 먹으면 여자로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 피하세요! 다음 변화는 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
+    const y = paragraph(ctx, "별을 먹으면 공룡으로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 피하세요! 다음 변화는 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
     text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
   } else {
     // The result stays at the edges: the player can still walk around and eat stars in between.
     text(ctx, "게임 종료!", cx, 34, 26, COLOR.ink, "center", 800);
     text(ctx, state.score >= extras.best && state.score > 0 ? `★ ${state.score} · 최고 기록이에요` : `★ ${state.score} · 최고 기록 ★ ${extras.best}`, cx, 66, 18, COLOR.star, "center", 600);
     const steps = growthSteps(state.eaten);
-    text(ctx, steps === GROWTH_STEPS ? "변신 완료! 크기 최대" : steps > 0 ? `변신 완료! 크기 ${steps} / ${GROWTH_STEPS}` : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dress, "left", 700);
+    text(ctx, steps === GROWTH_STEPS ? "변신 완료! 크기 최대" : steps > 0 ? `변신 완료! 크기 ${steps} / ${GROWTH_STEPS}` : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dino, "left", 700);
     if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
     else if (state.villain) text(ctx, "빌런 등장! 똥 조심", 28, 64, 18, COLOR.warn, "left", 700);
-    if (state.eaten === 0) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 변신" : "방향키로 이동 · 별을 먹으면 변신", cx, 400, 20, COLOR.ink, "center", 600);
+    if (state.eaten === 0) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 공룡 변신" : "방향키로 이동 · 별을 먹으면 공룡 변신", cx, 400, 20, COLOR.ink, "center", 600);
     const b = RESTART_BUTTON;
     roundRect(ctx, b.x, b.y, b.width, b.height, 14);
     ctx.fillStyle = COLOR.player;

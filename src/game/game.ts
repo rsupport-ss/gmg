@@ -2,11 +2,12 @@
 // This is the part players' prompts change most, so it stays small and testable (test/game.test.ts).
 //
 // The seed game was a small square picking up stars for 30 seconds. A player asked for the game to be
-// over as soon as it starts, so a round now has no time at all. The same player asked for stars to turn
-// the square into a woman little by little, so after the end the player can still walk around and eat
-// stars: those change the body, never the score. Another asked for a villain who scatters poop: eating
-// one undoes a star's worth of the change and slows the player for a while. And another asked to get
-// bigger and bigger from the tenth star on. Everything else is meant to come from players.
+// over as soon as it starts, so a round now has no time at all. The same player asked for stars to change
+// the square's body little by little, so after the end the player can still walk around and eat stars:
+// those change the body, never the score. It first became a woman; a later player made it a dinosaur.
+// Another asked for a villain who scatters poop: eating one undoes a star's worth of the change and slows
+// the player for a while. And another asked to get bigger and bigger from the tenth star on. Everything
+// else is meant to come from players.
 
 export const WORLD = { width: 960, height: 600 } as const;
 /** 0: the round is over on the first step after it starts. */
@@ -15,10 +16,12 @@ export const PLAYER_SIZE = 34;
 export const PLAYER_SPEED = 330;
 export const STAR_RADIUS = 13;
 export const STAR_COUNT = 5;
-/** Stars to eat for the whole change from a square to a woman. */
+/** Stars to eat for the whole change from a square to a dinosaur. */
 export const STARS_TO_CHANGE = 10;
 /** How tall the player is once fully changed. */
 export const GROWN_HEIGHT = 84;
+/** How wide it is then, snout to tail. */
+export const GROWN_WIDTH = 68;
 /** Steps of getting bigger, one per star from the one that completes the change. */
 export const GROWTH_STEPS = 15;
 /** How many times its usual size the player is after all of them. */
@@ -84,6 +87,8 @@ export interface GameState {
   player: Vec;
   /** The way the player last moved (unit vector), for drawing where it looks. */
   facing: Vec;
+  /** The side it last walked to, 1 right or -1 left: a dinosaur is seen from the side. */
+  side: 1 | -1;
   stars: Star[];
   sparks: Spark[];
   /** Null while it is away. */
@@ -96,7 +101,7 @@ export interface GameState {
   score: number;
   /** Stars eaten since the round started, after its end too, less one for each poop. */
   eaten: number;
-  /** How far the body has changed: 0 a square, 1 a woman. Follows `eaten` smoothly. */
+  /** How far the body has changed: 0 a square, 1 a dinosaur. Follows `eaten` smoothly. */
   change: number;
   /** How many times its usual size the body is, 1..BIGGEST. Follows `eaten` smoothly. */
   size: number;
@@ -125,6 +130,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** Half the player's height: it grows taller as the body changes, and then bigger all over. */
 export const playerHalfHeight = (change: number, size: number) => ((PLAYER_SIZE + (GROWN_HEIGHT - PLAYER_SIZE) * change) / 2) * size;
 
+/** Half the player's width, in the same way. */
+export const playerHalfWidth = (change: number, size: number) => ((PLAYER_SIZE + (GROWN_WIDTH - PLAYER_SIZE) * change) / 2) * size;
+
 /** Steps of getting bigger that `eaten` stars are worth, 0..GROWTH_STEPS. */
 export const growthSteps = (eaten: number) => clamp(eaten - STARS_TO_CHANGE + 1, 0, GROWTH_STEPS);
 
@@ -152,6 +160,7 @@ export function createGame(): GameState {
     phase: "ready",
     player: { x: WORLD.width / 2, y: WORLD.height / 2 },
     facing: { x: 1, y: 0 },
+    side: 1,
     stars: [],
     sparks: [],
     villain: null,
@@ -200,11 +209,12 @@ function heading(state: GameState, input: Input): Vec {
   return { x: 0, y: 0 };
 }
 
-/** Whether something round at `p` touches the player: a tall body touches with its whole height. */
+/** Whether something round at `p` touches the player: a grown body touches with its whole height and width. */
 function touchesPlayer(state: GameState, p: Vec, radius: number): boolean {
   const half = (PLAYER_SIZE / 2) * state.size;
   const dy = Math.max(0, Math.abs(p.y - state.player.y) - (playerHalfHeight(state.change, state.size) - half));
-  return Math.hypot(p.x - state.player.x, dy) <= radius + half;
+  const dx = Math.max(0, Math.abs(p.x - state.player.x) - (playerHalfWidth(state.change, state.size) - half));
+  return Math.hypot(dx, dy) <= radius + half;
 }
 
 /** A place in the middle of the field, clear of the texts at its edges and the restart button. */
@@ -270,9 +280,11 @@ function walkAndEat(state: GameState, input: Input, dt: number, random: Random):
   const speed = PLAYER_SPEED * (state.sick > 0 ? SICK_SPEED : 1);
   const h = heading(state, input);
   if (h.x !== 0 || h.y !== 0) state.facing = h;
-  const half = (PLAYER_SIZE / 2) * state.size;
+  // Straight up or down keeps the side; so does a pointer that is almost straight above or below.
+  if (Math.abs(h.x) > 0.1) state.side = h.x > 0 ? 1 : -1;
+  const halfWidth = playerHalfWidth(state.change, state.size);
   const halfHeight = playerHalfHeight(state.change, state.size);
-  state.player.x = clamp(state.player.x + h.x * speed * dt, half, WORLD.width - half);
+  state.player.x = clamp(state.player.x + h.x * speed * dt, halfWidth, WORLD.width - halfWidth);
   state.player.y = clamp(state.player.y + h.y * speed * dt, halfHeight, WORLD.height - halfHeight);
 
   let eaten = 0;
