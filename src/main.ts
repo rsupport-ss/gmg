@@ -30,7 +30,7 @@ function guestId(): string | null {
 
 const client = BRIDGE_URL ? createHttpClient(BRIDGE_URL, { handoff: handoffToken, guestId: handoffToken ? null : guestId() }) : createMockClient();
 
-const state = createGame();
+const state = createGame("loading");
 let view: View = fit(1, 1);
 let width = 1;
 let height = 1;
@@ -77,10 +77,13 @@ window.focus();
 let last = performance.now();
 function frame(now: number) {
   // A step never covers more than 50 ms, so a tab that was in the background does not jump ahead.
-  const dt = Math.min(0.05, (now - last) / 1000);
+  // Loading goes by the real time instead: it goes on in the background and under the panel.
+  const loading = state.phase === "loading";
+  const passed = (now - last) / 1000;
+  const dt = loading ? passed : Math.min(0.05, passed);
   last = now;
   // The game waits while the panel is open: no monster moves under it.
-  if (!panel.open) {
+  if (loading || !panel.open) {
     const before = state.phase;
     const result = update(state, input.read(), dt, Math.random);
     if (before !== "playing" && state.phase === "playing") track("round_start");

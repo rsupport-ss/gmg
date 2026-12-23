@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, HOME_ASK_SECONDS, HOME_BUTTON, HOME_OFF_SECONDS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
+import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, HOME_ASK_SECONDS, HOME_BUTTON, HOME_OFF_SECONDS, LOADING_SECONDS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null, home: false };
 /** A repeatable random source. */
@@ -23,6 +23,33 @@ function win(g: GameState) {
   g.phaseTime = 0;
   g.won = true;
 }
+
+describe("loading", () => {
+  it("takes 100 seconds, whatever is pressed, and then waits at the title", () => {
+    const g = createGame("loading");
+    const r = seeded();
+    expect(LOADING_SECONDS).toBe(100);
+    for (let t = 0; t < 99; t++) update(g, { ...idle, dir: { x: 1, y: 0 }, action: true, home: true }, 1, r);
+    expect(g.phase).toBe("loading");
+    update(g, { ...idle, action: true }, 1, r);
+    expect(g.phase).toBe("ready");
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(g.phase).toBe("playing");
+  });
+
+  it("does not come back when the game is switched on again", () => {
+    const g = createGame("loading");
+    const r = seeded();
+    update(g, idle, LOADING_SECONDS, r);
+    startQuietRound(g, r);
+    update(g, { ...idle, home: true }, 0.016, r);
+    update(g, { ...idle, home: true }, 0.016, r);
+    expect(g.phase).toBe("off");
+    update(g, idle, HOME_OFF_SECONDS + 0.1, r);
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(g.phase).toBe("ready");
+  });
+});
 
 describe("going home", () => {
   const press = { x: HOME_BUTTON.x + 10, y: HOME_BUTTON.y + 10 };
