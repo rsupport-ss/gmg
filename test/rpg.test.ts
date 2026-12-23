@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createGame, startRound, update, WORLD, type GameState, type Input } from "../src/game/game";
 import { attackPower, CLEAR_POINTS, maxHp, MERCHANT, MONSTERS, QUESTS, STAR_HEAL, WEAPONS, xpForNext, type Monster, type MonsterKind } from "../src/game/rpg";
 
-const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
+const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null, home: false };
 /** Always the same: nothing here depends on where things come from. */
 const random = () => 0.4;
 

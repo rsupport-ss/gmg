@@ -28,6 +28,7 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
   let pointerId: number | null = null;
   let action = false;
   let press: Vec | null = null;
+  let home = false;
 
   const on = (e: Event, selector: string) => e.target instanceof HTMLElement && e.target.closest(selector) !== null;
   const typing = (e: Event) => on(e, "input, textarea, [contenteditable]");
@@ -42,6 +43,9 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
       // closing the panel leaves the focus on its button.
       action = true;
       press = null;
+      e.preventDefault();
+    } else if (e.code === "KeyH" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      home = true;
       e.preventDefault();
     }
   });
@@ -74,6 +78,7 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
     pointerId = null;
     action = false;
     press = null;
+    home = false;
   }
 
   return {
@@ -83,8 +88,9 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
         dir.x += KEYS[code]!.x;
         dir.y += KEYS[code]!.y;
       }
-      const input: Input = { dir, target, action, press };
+      const input: Input = { dir, target, action, press, home };
       action = false;
+      home = false;
       press = null;
       return input;
     },

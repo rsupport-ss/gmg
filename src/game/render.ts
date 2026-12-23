@@ -3,6 +3,7 @@
 
 import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, VILLAIN_WORTH, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 import { RECIPE } from "./recipe";
+import { drawHomeButton, drawOff } from "./renderHome";
 import { drawActors, drawFloaters, drawLand, drawStatus, drawSword, groundColor } from "./renderRpg";
 import { QUESTS } from "./rpg";
 
@@ -459,6 +460,13 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
   ctx.save();
   ctx.clip();
 
+  if (state.phase === "off") {
+    drawOff(ctx, state, extras.clock, extras.touch, around ? null : () => recipeOnField(ctx, 124));
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
   drawLand(ctx, state);
   if (!around) recipeOnField(ctx, state.phase === "ready" ? 178 : 112);
 
@@ -553,5 +561,6 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     text(ctx, extras.touch ? "다시 하기" : "다시 하기 (스페이스)", cx, b.y + b.height / 2, 20, COLOR.eye, "center", 700);
     text(ctx, "심심한가요? 🦴 게임 고치기에서 바꿔 달라고 해 보세요", cx, 572, 16, COLOR.dim, "center", 500);
   }
+  if (state.phase !== "ready") drawHomeButton(ctx, state, extras.touch);
   ctx.restore();
 }

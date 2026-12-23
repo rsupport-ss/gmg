@@ -10,8 +10,9 @@
 // from the tenth star on, and another to catch and eat the villain itself. A cheesecake recipe a player
 // asked for is always on the screen (recipe.ts); it changes no rule. Then a player asked for the genre to
 // become an RPG (rpg.ts): a round is now an adventure that lasts until the hero dies or beats the demon
-// king, instead of being over at once. Stars, dinosaur, villain and poop live on in it. Everything else
-// is meant to come from players.
+// king, instead of being over at once. Stars, dinosaur, villain and poop live on in it. A player who wanted
+// to go home asked to have the game switched off: the hero can go home at any time, which ends the round
+// with the points made so far and turns the screen off. Everything else is meant to come from players.
 
 import { adventure, createRpg, fadeRpg, gainXp, heal, STAR_HEAL, STAR_XP, VILLAIN_XP, type Rpg } from "./rpg";
 
@@ -59,7 +60,15 @@ export const DEADLY_POOPS = 3;
 /** "Play again" on the result screen. Presses anywhere else there walk. */
 export const RESTART_BUTTON = { x: WORLD.width / 2 - 110, y: 496, width: 220, height: 50 } as const;
 
-export type Phase = "ready" | "playing" | "over";
+/** "Go home": pressed twice, it switches the game off. */
+export const HOME_BUTTON = { x: WORLD.width - 28 - 172, y: 96, width: 172, height: 48 } as const;
+/** Seconds in which the second press has to come, so a stray one does not end an adventure. */
+export const HOME_ASK_SECONDS = 2.5;
+/** Seconds the screen takes to go off. It can be switched on again after them. */
+export const HOME_OFF_SECONDS = 0.7;
+
+/** "off": the hero went home and the game is switched off, until it is switched on again. */
+export type Phase = "ready" | "playing" | "over" | "off";
 
 export interface Vec {
   x: number;
@@ -119,6 +128,8 @@ export interface GameState {
   /** The demon king is beaten. */
   won: boolean;
   rpg: Rpg;
+  /** Seconds left in which pressing "go home" once more switches the game off. */
+  homeAsk: number;
   /** Experience from quest monsters, plus a bonus for beating the king that is higher when quick. */
   score: number;
   /** Stars eaten since the round started, after a victory too, less one for each poop, plus VILLAIN_WORTH per villain. */
@@ -142,6 +153,8 @@ export interface Input {
   action: boolean;
   /** Where the action was pressed in the world, or null when it came from a key. */
   press: Vec | null;
+  /** The key for going home was pressed this step. */
+  home: boolean;
 }
 
 export type Random = () => number;
@@ -157,21 +170,20 @@ export const playerHalfWidth = (change: number, size: number) => ((PLAYER_SIZE +
 /** Steps of getting bigger that `eaten` stars are worth, 0..GROWTH_STEPS. */
 export const growthSteps = (eaten: number) => clamp(eaten - STARS_TO_CHANGE + 1, 0, GROWTH_STEPS);
 
-/** Whether `p` is on the restart button, or within `around` of it. */
-function onRestart(p: Vec, around = 0): boolean {
-  const b = RESTART_BUTTON;
+/** Whether `p` is on the button `b`, or within `around` of it. */
+function onButton(b: Vec & { width: number; height: number }, p: Vec, around = 0): boolean {
   return p.x >= b.x - around && p.x <= b.x + b.width + around && p.y >= b.y - around && p.y <= b.y + b.height + around;
 }
 
 function spawnStar(state: GameState, random: Random): Star {
   const margin = STAR_RADIUS + 24;
-  // Not on top of the player or under the restart button: try a few places and keep the first good one.
+  // Not on top of the player or under a button: try a few places and keep the first good one.
   let x = 0;
   let y = 0;
   for (let i = 0; i < 8; i++) {
     x = margin + random() * (WORLD.width - margin * 2);
     y = margin + 56 + random() * (WORLD.height - margin * 2 - 56);
-    if (Math.hypot(x - state.player.x, y - state.player.y) > 120 && !onRestart({ x, y }, STAR_RADIUS + 6)) break;
+    if (Math.hypot(x - state.player.x, y - state.player.y) > 120 && !onButton(RESTART_BUTTON, { x, y }, STAR_RADIUS + 6) && !onButton(HOME_BUTTON, { x, y }, STAR_RADIUS + 6)) break;
   }
   return { id: state.nextStarId++, x, y, age: 0 };
 }
@@ -194,6 +206,7 @@ export function createGame(): GameState {
     dead: false,
     won: false,
     rpg: createRpg(),
+    homeAsk: 0,
     score: 0,
     eaten: 0,
     change: 0,
@@ -222,6 +235,7 @@ export function startRound(state: GameState, random: Random): void {
   state.dead = false;
   state.won = false;
   state.rpg = createRpg();
+  state.homeAsk = 0;
   state.stars = [];
   for (let i = 0; i < STAR_COUNT; i++) state.stars.push(spawnStar(state, random));
 }
@@ -349,6 +363,15 @@ function walkAndEat(state: GameState, input: Input, dt: number, random: Random):
   return eaten;
 }
 
+/** Whether "go home" was pressed for the second time in this step. Presses just beside it count: it is small on a phone. */
+function goesHome(state: GameState, input: Input, dt: number): boolean {
+  state.homeAsk = Math.max(0, state.homeAsk - dt);
+  if (!input.home && !(input.press && onButton(HOME_BUTTON, input.press, 14))) return false;
+  if (state.homeAsk > 0) return true;
+  state.homeAsk = HOME_ASK_SECONDS;
+  return false;
+}
+
 /** Advances the game by `dt` seconds. Returns what happened, for sound, telemetry and scores. */
 export function update(state: GameState, input: Input, dt: number, random: Random): { collected: number; ended: boolean } {
   state.phaseTime += dt;
@@ -356,11 +379,24 @@ export function update(state: GameState, input: Input, dt: number, random: Rando
   state.sparks = state.sparks.filter((s) => s.life > 0);
   fadeRpg(state.rpg, dt);
 
+  if (state.phase === "off") {
+    if (input.action && state.phaseTime > HOME_OFF_SECONDS) Object.assign(state, createGame());
+    return { collected: 0, ended: false };
+  }
+  if (state.phase !== "ready" && goesHome(state, input, dt)) {
+    // A round that was already over has been counted.
+    const ended = state.phase === "playing";
+    state.phase = "off";
+    state.phaseTime = 0;
+    state.homeAsk = 0;
+    return { collected: 0, ended };
+  }
+
   if (state.phase !== "playing") {
     // Walking keys start the first round too, so the whole game can be played without the mouse.
     const walk = input.dir.x !== 0 || input.dir.y !== 0;
     // A short pause after a round so a held key does not skip the result.
-    const restart = state.phaseTime > 0.6 && (input.press === null || onRestart(input.press));
+    const restart = state.phaseTime > 0.6 && (input.press === null || onButton(RESTART_BUTTON, input.press));
     if (state.phase === "ready" ? input.action || walk : input.action && restart) startRound(state, random);
     // After a victory it is peaceful: the hero walks about and eats stars.
     else if (state.phase === "over" && !state.dead) walkAndEat(state, input, dt, random);
