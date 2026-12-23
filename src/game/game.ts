@@ -4,7 +4,9 @@
 // The seed game was a small square picking up stars for 30 seconds. A player asked for the game to be
 // over as soon as it starts, so a round now has no time at all. The same player asked for stars to turn
 // the square into a woman little by little, so after the end the player can still walk around and eat
-// stars: those change the body, never the score. Everything else is meant to come from players.
+// stars: those change the body, never the score. Another asked for a villain who scatters poop: eating
+// one undoes a star's worth of the change and slows the player for a while. Everything else is meant to
+// come from players.
 
 export const WORLD = { width: 960, height: 600 } as const;
 /** 0: the round is over on the first step after it starts. */
@@ -19,6 +21,22 @@ export const STARS_TO_CHANGE = 10;
 export const GROWN_HEIGHT = 84;
 /** How much of the change is shown per second, so each star is seen to do its part. */
 const CHANGE_SPEED = 0.4;
+export const VILLAIN_SIZE = 46;
+const VILLAIN_SPEED = 170;
+/** Seconds of walking around before the villain first shows up, and between its visits. */
+export const VILLAIN_AWAY = 5;
+/** Seconds the villain stays before it walks off. */
+export const VILLAIN_STAY = 12;
+/** Seconds between two throws. */
+const THROW_EVERY = 1.5;
+export const POOP_RADIUS = 14;
+/** Seconds a thrown poop is in the air: it cannot be eaten until it lands. */
+export const POOP_FLIGHT = 0.7;
+/** Seconds a poop exists, flight included. */
+export const POOP_LIFE = 9;
+/** Seconds the player is slowed after eating a poop, and how fast it still walks. */
+export const SICK_SECONDS = 2.5;
+const SICK_SPEED = 0.45;
 /** "Play again" on the result screen. Presses anywhere else there walk. */
 export const RESTART_BUTTON = { x: WORLD.width / 2 - 110, y: 496, width: 220, height: 50 } as const;
 
@@ -40,6 +58,21 @@ export interface Spark extends Vec {
   life: number;
 }
 
+/** Where it lands is (x, y); it is thrown from `from`. */
+export interface Poop extends Vec {
+  from: Vec;
+  /** Seconds since it was thrown. */
+  age: number;
+}
+
+export interface Villain extends Vec {
+  /** Where it is walking to. */
+  goal: Vec;
+  /** Seconds left before it walks off. */
+  stay: number;
+  nextThrow: number;
+}
+
 export interface GameState {
   phase: Phase;
   player: Vec;
@@ -47,8 +80,15 @@ export interface GameState {
   facing: Vec;
   stars: Star[];
   sparks: Spark[];
+  /** Null while it is away. */
+  villain: Villain | null;
+  /** Seconds until the villain comes, while it is away. */
+  villainIn: number;
+  poops: Poop[];
+  /** Seconds left of being slowed by a poop. */
+  sick: number;
   score: number;
-  /** Stars eaten since the round started, after its end too. */
+  /** Stars eaten since the round started, after its end too, less one for each poop. */
   eaten: number;
   /** How far the body has changed: 0 a square, 1 a woman. Follows `eaten` smoothly. */
   change: number;
@@ -103,6 +143,10 @@ export function createGame(): GameState {
     facing: { x: 1, y: 0 },
     stars: [],
     sparks: [],
+    villain: null,
+    villainIn: VILLAIN_AWAY,
+    poops: [],
+    sick: 0,
     score: 0,
     eaten: 0,
     change: 0,
@@ -121,6 +165,10 @@ export function startRound(state: GameState, random: Random): void {
   state.change = 0;
   state.timeLeft = ROUND_SECONDS;
   state.sparks = [];
+  state.villain = null;
+  state.villainIn = VILLAIN_AWAY;
+  state.poops = [];
+  state.sick = 0;
   state.stars = [];
   for (let i = 0; i < STAR_COUNT; i++) state.stars.push(spawnStar(state, random));
 }
@@ -139,28 +187,90 @@ function heading(state: GameState, input: Input): Vec {
   return { x: 0, y: 0 };
 }
 
+/** Whether something round at `p` touches the player: a tall body touches with its whole height. */
+function touchesPlayer(state: GameState, p: Vec, radius: number): boolean {
+  const half = PLAYER_SIZE / 2;
+  const dy = Math.max(0, Math.abs(p.y - state.player.y) - (playerHalfHeight(state.change) - half));
+  return Math.hypot(p.x - state.player.x, dy) <= radius + half;
+}
+
+/** A place in the middle of the field, clear of the texts at its edges and the restart button. */
+const villainGoal = (random: Random): Vec => ({ x: 80 + random() * (WORLD.width - 160), y: 130 + random() * 300 });
+
+/** The villain comes, wanders about throwing poop, and walks off. Poop that is touched is eaten. */
+function villainAndPoop(state: GameState, dt: number, random: Random): void {
+  state.sick = Math.max(0, state.sick - dt);
+
+  const v = state.villain;
+  if (!v) {
+    state.villainIn -= dt;
+    if (state.villainIn <= 0) {
+      const x = random() < 0.5 ? -VILLAIN_SIZE : WORLD.width + VILLAIN_SIZE;
+      state.villain = { x, y: 130 + random() * 300, goal: villainGoal(random), stay: VILLAIN_STAY, nextThrow: THROW_EVERY };
+    }
+  } else {
+    const wasStaying = v.stay > 0;
+    v.stay -= dt;
+    if (wasStaying && v.stay <= 0) v.goal = { x: v.x < WORLD.width / 2 ? -VILLAIN_SIZE : WORLD.width + VILLAIN_SIZE, y: v.y };
+    const dx = v.goal.x - v.x;
+    const dy = v.goal.y - v.y;
+    const dist = Math.hypot(dx, dy);
+    const step = VILLAIN_SPEED * dt;
+    if (dist > step) {
+      v.x += (dx / dist) * step;
+      v.y += (dy / dist) * step;
+    } else if (v.stay > 0) v.goal = villainGoal(random);
+    else {
+      state.villain = null;
+      state.villainIn = VILLAIN_AWAY;
+    }
+    if (v.stay > 0) {
+      v.nextThrow -= dt;
+      if (v.nextThrow <= 0) {
+        v.nextThrow = THROW_EVERY;
+        const angle = random() * Math.PI * 2;
+        const far = 70 + random() * 110;
+        const x = clamp(v.x + Math.cos(angle) * far, 40, WORLD.width - 40);
+        const y = clamp(v.y + Math.sin(angle) * far, 110, RESTART_BUTTON.y - 30);
+        state.poops.push({ x, y, from: { x: v.x, y: v.y }, age: 0 });
+      }
+    }
+  }
+
+  state.poops = state.poops.filter((p) => {
+    p.age += dt;
+    if (p.age >= POOP_LIFE) return false;
+    if (p.age < POOP_FLIGHT || !touchesPlayer(state, p, POOP_RADIUS * 0.8)) return true;
+    // Stars beyond the full change do not shield it: every poop is seen to cost something.
+    state.eaten = Math.max(0, Math.min(state.eaten, STARS_TO_CHANGE) - 1);
+    state.sick = SICK_SECONDS;
+    return false;
+  });
+}
+
 /** Walks the player, lets it eat the stars it touches and changes its body. Returns the stars eaten. */
 function walkAndEat(state: GameState, input: Input, dt: number, random: Random): number {
-  state.change = Math.min(1, state.eaten / STARS_TO_CHANGE, state.change + CHANGE_SPEED * dt);
+  const goal = Math.min(1, state.eaten / STARS_TO_CHANGE);
+  state.change += clamp(goal - state.change, -CHANGE_SPEED * dt, CHANGE_SPEED * dt);
+  const speed = PLAYER_SPEED * (state.sick > 0 ? SICK_SPEED : 1);
   const h = heading(state, input);
   if (h.x !== 0 || h.y !== 0) state.facing = h;
   const half = PLAYER_SIZE / 2;
   const halfHeight = playerHalfHeight(state.change);
-  state.player.x = clamp(state.player.x + h.x * PLAYER_SPEED * dt, half, WORLD.width - half);
-  state.player.y = clamp(state.player.y + h.y * PLAYER_SPEED * dt, halfHeight, WORLD.height - halfHeight);
+  state.player.x = clamp(state.player.x + h.x * speed * dt, half, WORLD.width - half);
+  state.player.y = clamp(state.player.y + h.y * speed * dt, halfHeight, WORLD.height - halfHeight);
 
   let eaten = 0;
   for (const star of state.stars) star.age += dt;
   state.stars = state.stars.filter((star) => {
-    // A tall body touches with its whole height, not only its middle.
-    const dy = Math.max(0, Math.abs(star.y - state.player.y) - (halfHeight - half));
-    if (Math.hypot(star.x - state.player.x, dy) > STAR_RADIUS + half) return true;
+    if (!touchesPlayer(state, star, STAR_RADIUS)) return true;
     eaten++;
     for (let i = 0; i < 6; i++) state.sparks.push({ x: star.x + (random() - 0.5) * 30, y: star.y + (random() - 0.5) * 30, life: 0.35 + random() * 0.2 });
     return false;
   });
   state.eaten += eaten;
   while (state.stars.length < STAR_COUNT) state.stars.push(spawnStar(state, random));
+  villainAndPoop(state, dt, random);
   return eaten;
 }
 

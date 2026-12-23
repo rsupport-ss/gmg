@@ -1,7 +1,7 @@
 // Draws a GameState on the canvas. The world is WORLD.width × WORLD.height and is scaled to fit,
 // centered, whatever the shape of the screen.
 
-import { PLAYER_SIZE, playerHalfHeight, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, WORLD, type GameState, type Vec } from "./game";
+import { PLAYER_SIZE, playerHalfHeight, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 
 const COLOR = {
   page: "#11131c",
@@ -19,6 +19,12 @@ const COLOR = {
   star: "#7ee0c3",
   spark: "#ffffff",
   warn: "#ff7b6b",
+  poop: "#9a6238",
+  poopEdge: "#6b4023",
+  villain: "#8d6be8",
+  villainEdge: "#5f41b5",
+  horn: "#ff7b6b",
+  sick: "#9bd46a",
 };
 
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif';
@@ -218,6 +224,101 @@ function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec
   ctx.restore();
 }
 
+/** A poop: flies in an arc from the villain, lies there, and fades just before it is gone. */
+function poop(ctx: CanvasRenderingContext2D, p: Poop) {
+  const t = Math.min(1, p.age / POOP_FLIGHT);
+  const x = mix(p.from.x, p.x, t);
+  const y = mix(p.from.y, p.y, t) - Math.sin(t * Math.PI) * 60;
+  const r = POOP_RADIUS;
+  ctx.save();
+  if (t < 1) {
+    // Where it is going to land, so there is time to step away.
+    ctx.globalAlpha = 0.35 * t;
+    ctx.fillStyle = COLOR.poop;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + r * 0.6, r, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = Math.min(1, POOP_LIFE - p.age);
+  ctx.translate(x, y);
+  ctx.rotate(t < 1 ? t * Math.PI * 2 : 0);
+  ctx.fillStyle = COLOR.poop;
+  ctx.strokeStyle = COLOR.poopEdge;
+  ctx.lineWidth = 1.5;
+  for (const [cy, w, h] of [[0.6, 1, 0.42], [0.05, 0.72, 0.38], [-0.45, 0.42, 0.34]] as const) {
+    ctx.beginPath();
+    ctx.ellipse(0, cy * r, w * r, h * r, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.25, -r * 0.65);
+  ctx.quadraticCurveTo(0, -r * 0.8, r * 0.15, -r * 1.15);
+  ctx.quadraticCurveTo(r * 0.4, -r * 0.8, r * 0.25, -r * 0.6);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** The villain: a horned purple blob with angry brows, hopping as it goes. */
+function villain(ctx: CanvasRenderingContext2D, v: Villain, clock: number) {
+  const s = VILLAIN_SIZE;
+  const look = Math.sign(v.goal.x - v.x) * 3;
+  ctx.save();
+  ctx.translate(v.x, v.y - Math.abs(Math.sin(clock * 8)) * 6);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.fillStyle = COLOR.horn;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * s * 0.12, -s * 0.4);
+    ctx.lineTo(side * s * 0.42, -s * 0.78);
+    ctx.lineTo(side * s * 0.42, -s * 0.3);
+    ctx.closePath();
+    ctx.fill();
+  }
+  roundRect(ctx, -s / 2, -s / 2, s, s, 16);
+  ctx.fillStyle = COLOR.villain;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = COLOR.villainEdge;
+  ctx.stroke();
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = COLOR.ink;
+    ctx.beginPath();
+    ctx.arc(side * 10 + look, -3, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = COLOR.eye;
+    ctx.beginPath();
+    ctx.arc(side * 10 + look * 1.6, -2, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = COLOR.eye;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(side * 17 + look, -13);
+    ctx.lineTo(side * 5 + look, -7);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(look, 8, 7, 0.1 * Math.PI, 0.9 * Math.PI);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Green bubbles going round the head of a player who has eaten a poop. */
+function sickness(ctx: CanvasRenderingContext2D, state: GameState, clock: number) {
+  const top = state.player.y - playerHalfHeight(state.change);
+  ctx.fillStyle = COLOR.sick;
+  ctx.globalAlpha = Math.min(1, state.sick * 2);
+  for (let i = 0; i < 3; i++) {
+    const a = clock * 5 + (i * Math.PI * 2) / 3;
+    ctx.beginPath();
+    ctx.arc(state.player.x + Math.cos(a) * 20, top - 9 + Math.sin(a) * 5, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 export interface Extras {
   /** The best score this player has made in this visit (or their platform best, once known). */
   best: number;
@@ -258,11 +359,15 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
       ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
     }
     ctx.globalAlpha = 1;
+    for (const p of state.poops) if (p.age >= POOP_FLIGHT) poop(ctx, p);
   }
 
   // It bobs while it waits; once a round has begun it stands where the rules say.
   const idle = state.phase === "ready" ? Math.sin(extras.clock * 2.4) * 3 : 0;
   player(ctx, state.player.x, state.player.y + idle, state.facing, state.change);
+  if (state.sick > 0) sickness(ctx, state, extras.clock);
+  if (state.villain) villain(ctx, state.villain, extras.clock);
+  for (const p of state.poops) if (p.age < POOP_FLIGHT) poop(ctx, p);
   ctx.restore();
 
   const cx = WORLD.width / 2;
@@ -275,7 +380,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     if (ROUND_SECONDS > 0) ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
   } else if (state.phase === "ready") {
     text(ctx, "게임 만들기 게임", cx, 150, 54, COLOR.ink, "center", 800);
-    const y = paragraph(ctx, "시작하자마자 끝나지만, 끝난 뒤에도 별을 먹으면 점점 여자로 변해요. 다음에 무엇이 될지는 여러분이 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
+    const y = paragraph(ctx, "끝난 뒤에도 별을 먹으면 점점 여자로 변해요. 빌런의 똥은 피하세요! 다음에 무엇이 될지는 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
     text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
   } else {
     // The result stays at the edges: the player can still walk around and eat stars in between.
@@ -283,6 +388,8 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     text(ctx, state.score >= extras.best && state.score > 0 ? `★ ${state.score} · 최고 기록이에요` : `★ ${state.score} · 최고 기록 ★ ${extras.best}`, cx, 66, 18, COLOR.star, "center", 600);
     const done = state.eaten >= STARS_TO_CHANGE;
     text(ctx, done ? "변신 완료!" : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dress, "left", 700);
+    if (state.sick > 0) text(ctx, "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
+    else if (state.villain) text(ctx, "빌런 등장! 똥 조심", 28, 64, 18, COLOR.warn, "left", 700);
     if (state.eaten === 0) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 변신" : "방향키로 이동 · 별을 먹으면 변신", cx, 400, 20, COLOR.ink, "center", 600);
     const b = RESTART_BUTTON;
     roundRect(ctx, b.x, b.y, b.width, b.height, 14);
