@@ -6,8 +6,8 @@
 // the square's body little by little, so after the end the player can still walk around and eat stars:
 // those change the body, never the score. It first became a woman; a later player made it a dinosaur.
 // Another asked for a villain who scatters poop: eating one undoes a star's worth of the change and slows
-// the player for a while. And another asked to get bigger and bigger from the tenth star on. Everything
-// else is meant to come from players.
+// the player for a while; the third one in a round is deadly. And another asked to get bigger and bigger
+// from the tenth star on. Everything else is meant to come from players.
 
 export const WORLD = { width: 960, height: 600 } as const;
 /** 0: the round is over on the first step after it starts. */
@@ -46,6 +46,8 @@ export const POOP_LIFE = 9;
 /** Seconds the player is slowed after eating a poop, and how fast it still walks. */
 export const SICK_SECONDS = 2.5;
 const SICK_SPEED = 0.45;
+/** Poops eaten in one round that kill the player. */
+export const DEADLY_POOPS = 3;
 /** "Play again" on the result screen. Presses anywhere else there walk. */
 export const RESTART_BUTTON = { x: WORLD.width / 2 - 110, y: 496, width: 220, height: 50 } as const;
 
@@ -98,6 +100,10 @@ export interface GameState {
   poops: Poop[];
   /** Seconds left of being slowed by a poop. */
   sick: number;
+  /** Poops eaten since the round started. Stars do not undo them. */
+  poopsEaten: number;
+  /** Killed by poop: nothing moves until a new round. */
+  dead: boolean;
   score: number;
   /** Stars eaten since the round started, after its end too, less one for each poop. */
   eaten: number;
@@ -167,6 +173,8 @@ export function createGame(): GameState {
     villainIn: VILLAIN_AWAY,
     poops: [],
     sick: 0,
+    poopsEaten: 0,
+    dead: false,
     score: 0,
     eaten: 0,
     change: 0,
@@ -191,6 +199,8 @@ export function startRound(state: GameState, random: Random): void {
   state.villainIn = VILLAIN_AWAY;
   state.poops = [];
   state.sick = 0;
+  state.poopsEaten = 0;
+  state.dead = false;
   state.stars = [];
   for (let i = 0; i < STAR_COUNT; i++) state.stars.push(spawnStar(state, random));
 }
@@ -263,10 +273,12 @@ function villainAndPoop(state: GameState, dt: number, random: Random): void {
   state.poops = state.poops.filter((p) => {
     p.age += dt;
     if (p.age >= POOP_LIFE) return false;
-    if (p.age < POOP_FLIGHT || !touchesPlayer(state, p, POOP_RADIUS * 0.8)) return true;
+    if (state.dead || p.age < POOP_FLIGHT || !touchesPlayer(state, p, POOP_RADIUS * 0.8)) return true;
     // Stars beyond the biggest size do not shield it: every poop is seen to cost something.
     state.eaten = Math.max(0, Math.min(state.eaten, STARS_TO_CHANGE + GROWTH_STEPS - 1) - 1);
     state.sick = SICK_SECONDS;
+    state.poopsEaten++;
+    state.dead = state.poopsEaten >= DEADLY_POOPS;
     return false;
   });
 }
@@ -313,7 +325,11 @@ export function update(state: GameState, input: Input, dt: number, random: Rando
     // A short pause after a round so a held key does not skip the result.
     const restart = state.phaseTime > 0.6 && (input.press === null || onRestart(input.press));
     if (state.phase === "ready" ? input.action || walk : input.action && restart) startRound(state, random);
-    else if (state.phase === "over") walkAndEat(state, input, dt, random);
+    else if (state.phase === "over" && !state.dead) {
+      walkAndEat(state, input, dt, random);
+      // The end begins anew, so what was pressed while dying does not skip it.
+      if (state.dead) state.phaseTime = 0;
+    }
     return { collected: 0, ended: false };
   }
 
@@ -321,7 +337,7 @@ export function update(state: GameState, input: Input, dt: number, random: Rando
   state.score += collected;
 
   state.timeLeft = Math.max(0, state.timeLeft - dt);
-  if (state.timeLeft === 0) {
+  if (state.timeLeft === 0 || state.dead) {
     state.phase = "over";
     state.phaseTime = 0;
     return { collected, ended: true };

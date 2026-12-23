@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIGGEST, createGame, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, WORLD, type GameState, type Input } from "../src/game/game";
+import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
 /** A repeatable random source. */
@@ -273,6 +273,51 @@ describe("the game", () => {
     expect(g.sick).toBe(0);
     expect(g.poops).toHaveLength(0);
     expect(g.villain).toBeNull();
+  });
+
+  it("kills the player with the third poop of a round, until a new one starts", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    update(g, idle, 0.016, r);
+    const eatPoop = () => {
+      g.villainIn = 100;
+      g.poops = [{ x: g.player.x, y: g.player.y, from: { x: 0, y: 0 }, age: POOP_FLIGHT }];
+      update(g, idle, 0.016, r);
+    };
+    for (let n = 1; n < DEADLY_POOPS; n++) {
+      eatPoop();
+      // Waiting and eating stars do not undo it.
+      g.stars[0] = { id: 7000 + n, x: g.player.x, y: g.player.y, age: 1 };
+      for (let i = 0; i < 200; i++) update(g, idle, 0.016, r);
+      expect(g.poopsEaten).toBe(n);
+      expect(g.dead).toBe(false);
+    }
+    eatPoop();
+    expect(g.dead).toBe(true);
+    expect(g.phase).toBe("over");
+    // It lies still, and a press right away does not skip the end.
+    const { x } = g.player;
+    update(g, { ...idle, dir: { x: 1, y: 0 }, action: true }, 0.016, r);
+    expect(g.dead).toBe(true);
+    for (let i = 0; i < 60; i++) update(g, { ...idle, dir: { x: 1, y: 0 } }, 0.016, r);
+    expect(g.player.x).toBe(x);
+    update(g, { ...idle, action: true }, 0.016, r);
+    expect(g.phase).toBe("playing");
+    expect(g.dead).toBe(false);
+    expect(g.poopsEaten).toBe(0);
+  });
+
+  it("ends a running round when the player dies", () => {
+    const g = createGame();
+    const r = seeded();
+    startTimedRound(g, r);
+    g.poopsEaten = DEADLY_POOPS - 1;
+    g.poops = [0, 1].map(() => ({ x: g.player.x, y: g.player.y, from: { x: 0, y: 0 }, age: POOP_FLIGHT }));
+    expect(update(g, idle, 0.016, r).ended).toBe(true);
+    expect(g.phase).toBe("over");
+    expect(g.poopsEaten).toBe(DEADLY_POOPS);
+    expect(update(g, idle, 0.016, r).ended).toBe(false);
   });
 
   it("ends when time runs out, once, and restarts only after a short pause", () => {

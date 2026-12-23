@@ -1,7 +1,7 @@
 // Draws a GameState on the canvas. The world is WORLD.width × WORLD.height and is scaled to fit,
 // centered, whatever the shape of the screen.
 
-import { GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
+import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 
 const COLOR = {
   page: "#11131c",
@@ -25,6 +25,8 @@ const COLOR = {
   villainEdge: "#5f41b5",
   horn: "#ff7b6b",
   sick: "#9bd46a",
+  dead: "#8f9a78",
+  deadEdge: "#5f684c",
 };
 
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif';
@@ -110,8 +112,9 @@ const HEAD_FORWARD = 14;
  * The player, centered on (x, y): a square with two eyes that look where it is going. With `change`
  * going to 1 it becomes a dinosaur seen from the side: the square turns green and into its head, and a
  * body with a tail, legs, tiny arms and a row of spikes comes out. `size` then makes all of it bigger.
+ * `dead` going to 1 tips it onto its back, pale and with crosses for eyes.
  */
-function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec, side: 1 | -1, change: number, size: number) {
+function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec, side: 1 | -1, change: number, size: number, dead: number) {
   const halfHeight = playerHalfHeight(change, 1);
   const halfWidth = playerHalfWidth(change, 1);
   const top = -halfHeight;
@@ -120,11 +123,13 @@ function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec
   const headH = mix(PLAYER_SIZE, 29, change);
   const headX = HEAD_FORWARD * change;
   const chin = top + headH;
-  const skin = blend(COLOR.player, COLOR.dino, part(change, 0, 0.6));
-  const edge = blend(COLOR.playerEdge, COLOR.dinoEdge, part(change, 0, 0.6));
+  const green = part(change, 0, 0.6);
+  const skin = dead > 0 ? blend(green < 0.5 ? COLOR.player : COLOR.dino, COLOR.dead, dead) : blend(COLOR.player, COLOR.dino, green);
+  const edge = dead > 0 ? COLOR.deadEdge : blend(COLOR.playerEdge, COLOR.dinoEdge, green);
 
   ctx.save();
   ctx.translate(x, y);
+  ctx.rotate((-side * dead * Math.PI) / 2);
   // Drawn looking right; everything below is in that direction.
   ctx.scale(size * side, size);
   ctx.lineCap = "round";
@@ -224,12 +229,25 @@ function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec
   const faceX = headX + ahead * mix(5, 1.5, change);
   const faceY = mix(top + headH / 2 - 2, top + 10, change) + facing.y * mix(5, 1.5, change);
   const far = 1 - part(change, 0.2, 0.5);
+  const eye = (ex: number) => {
+    ctx.beginPath();
+    if (dead > 0) {
+      ctx.moveTo(ex - 3.5, faceY - 3.5);
+      ctx.lineTo(ex + 3.5, faceY + 3.5);
+      ctx.moveTo(ex + 3.5, faceY - 3.5);
+      ctx.lineTo(ex - 3.5, faceY + 3.5);
+      ctx.strokeStyle = COLOR.eye;
+      ctx.stroke();
+      ctx.strokeStyle = edge;
+    } else {
+      ctx.arc(ex, faceY, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
   if (far > 0) {
     ctx.globalAlpha = far;
     ctx.fillStyle = COLOR.eye;
-    ctx.beginPath();
-    ctx.arc(faceX + 6.5, faceY, 3, 0, Math.PI * 2);
-    ctx.fill();
+    eye(faceX + 6.5);
     ctx.globalAlpha = 1;
   }
   const eyeX = faceX - mix(6.5, 3, change);
@@ -241,9 +259,7 @@ function player(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Vec
     ctx.fill();
   }
   ctx.fillStyle = COLOR.eye;
-  ctx.beginPath();
-  ctx.arc(eyeX, faceY, 3, 0, Math.PI * 2);
-  ctx.fill();
+  eye(eyeX);
 
   // Nostril, and a mouth with two teeth.
   const mouth = part(change, 0.4, 0.8);
@@ -415,10 +431,26 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
 
   // It bobs while it waits; once a round has begun it stands where the rules say.
   const idle = state.phase === "ready" ? Math.sin(extras.clock * 2.4) * 3 : 0;
-  player(ctx, state.player.x, state.player.y + idle, state.facing, state.side, state.change, state.size);
-  if (state.sick > 0) sickness(ctx, state, extras.clock);
-  if (state.villain) villain(ctx, state.villain, extras.clock);
-  for (const p of state.poops) if (p.age < POOP_FLIGHT) poop(ctx, p);
+  // They pass over the player, but lie under the dimming once it is dead.
+  const villainAndThrown = () => {
+    if (state.villain) villain(ctx, state.villain, extras.clock);
+    for (const p of state.poops) if (p.age < POOP_FLIGHT) poop(ctx, p);
+  };
+  const fall = state.dead ? part(state.phaseTime, 0, 0.45) : 0;
+  if (state.dead) {
+    villainAndThrown();
+    // Dims the field and the villain: the body and the words stand out.
+    ctx.globalAlpha = 0.65 * fall;
+    ctx.fillStyle = COLOR.page;
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+    ctx.globalAlpha = 1;
+  }
+  // Lying down it is as wide as it was tall: keep all of it on the field.
+  const reach = playerHalfHeight(state.change, state.size) * fall;
+  const x = Math.min(WORLD.width - reach, Math.max(reach, state.player.x));
+  player(ctx, x, state.player.y + idle, state.facing, state.side, state.change, state.size, fall);
+  if (state.sick > 0 && !state.dead) sickness(ctx, state, extras.clock);
+  if (!state.dead) villainAndThrown();
   ctx.restore();
 
   const cx = WORLD.width / 2;
@@ -431,7 +463,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     if (ROUND_SECONDS > 0) ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
   } else if (state.phase === "ready") {
     text(ctx, "게임 만들기 게임", cx, 150, 54, COLOR.ink, "center", 800);
-    const y = paragraph(ctx, "별을 먹으면 공룡으로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 피하세요! 다음 변화는 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
+    const y = paragraph(ctx, "별을 먹으면 공룡으로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 3개 먹으면 사망! 다음 변화는 프롬프트로.", cx, 222, 21, COLOR.dim, 620);
     text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
   } else {
     // The result stays at the edges: the player can still walk around and eat stars in between.
@@ -439,9 +471,20 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     text(ctx, state.score >= extras.best && state.score > 0 ? `★ ${state.score} · 최고 기록이에요` : `★ ${state.score} · 최고 기록 ★ ${extras.best}`, cx, 66, 18, COLOR.star, "center", 600);
     const steps = growthSteps(state.eaten);
     text(ctx, steps === GROWTH_STEPS ? "변신 완료! 크기 최대" : steps > 0 ? `변신 완료! 크기 ${steps} / ${GROWTH_STEPS}` : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dino, "left", 700);
-    if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
+    if (state.poopsEaten > 0) text(ctx, `똥독 ${state.poopsEaten} / ${DEADLY_POOPS}`, WORLD.width - 28, 36, 20, state.poopsEaten >= DEADLY_POOPS - 1 ? COLOR.warn : COLOR.sick, "right", 700);
+    if (state.dead) {
+      // A dark edge keeps the words readable where the body lies under them.
+      ctx.save();
+      ctx.shadowColor = COLOR.page;
+      ctx.shadowBlur = 12;
+      for (let i = 0; i < 3; i++) {
+        text(ctx, "똥독으로 사망", cx, 150, 60, COLOR.warn, "center", 800);
+        text(ctx, `똥을 ${DEADLY_POOPS}개나 먹었어요`, cx, 206, 22, COLOR.ink, "center", 600);
+      }
+      ctx.restore();
+    } else if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
     else if (state.villain) text(ctx, "빌런 등장! 똥 조심", 28, 64, 18, COLOR.warn, "left", 700);
-    if (state.eaten === 0) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 공룡 변신" : "방향키로 이동 · 별을 먹으면 공룡 변신", cx, 400, 20, COLOR.ink, "center", 600);
+    if (state.eaten === 0 && !state.dead) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 공룡 변신" : "방향키로 이동 · 별을 먹으면 공룡 변신", cx, 400, 20, COLOR.ink, "center", 600);
     const b = RESTART_BUTTON;
     roundRect(ctx, b.x, b.y, b.width, b.height, 14);
     ctx.fillStyle = COLOR.player;
