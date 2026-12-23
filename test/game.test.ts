@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, WORLD, type GameState, type Input } from "../src/game/game";
+import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
 /** A repeatable random source. */
@@ -213,6 +213,8 @@ describe("the game", () => {
     const g = createGame();
     const r = seeded();
     startRound(g, r);
+    // In a corner, out of its way, so it is not eaten.
+    g.player = { x: 20, y: 580 };
     const visits: boolean[] = [];
     let thrown = 0;
     for (let i = 0; i < (VILLAIN_AWAY * 2 + VILLAIN_STAY + 8) * 50; i++) {
@@ -273,6 +275,40 @@ describe("the game", () => {
     expect(g.sick).toBe(0);
     expect(g.poops).toHaveLength(0);
     expect(g.villain).toBeNull();
+  });
+
+  it("lets the player catch and eat the villain: a few stars of change, no more sickness, and it comes back later", () => {
+    const g = createGame();
+    const r = seeded();
+    startRound(g, r);
+    update(g, idle, 0.016, r);
+    g.stars = g.stars.map((s) => ({ ...s, x: 40, y: 560 }));
+    g.sick = SICK_SECONDS;
+    g.poopsEaten = 1;
+    g.villain = { x: g.player.x + 200, y: g.player.y, goal: { x: g.player.x + 200, y: g.player.y }, stay: VILLAIN_STAY, nextThrow: 100 };
+    // Not yet touching.
+    update(g, idle, 0.016, r);
+    expect(g.villain).not.toBeNull();
+    for (let i = 0; i < 100 && g.villain; i++) update(g, { ...idle, dir: { x: 1, y: 0 } }, 0.016, r);
+    expect(g.villain).toBeNull();
+    expect(g.villainsEaten).toBe(1);
+    expect(g.eaten).toBe(VILLAIN_WORTH);
+    expect(g.sick).toBe(0);
+    expect(g.gulp).toBeGreaterThan(0);
+    // Poison already eaten stays, and the score does not change.
+    expect(g.poopsEaten).toBe(1);
+    expect(g.score).toBe(0);
+    expect(g.villainIn).toBe(VILLAIN_AWAY);
+    for (let i = 0; i < (VILLAIN_AWAY + 0.2) * 50; i++) update(g, idle, 0.02, r);
+    expect(g.villain).not.toBeNull();
+    // A dead player eats nothing; a new round forgets it all.
+    g.dead = true;
+    g.villain = { x: g.player.x, y: g.player.y, goal: { x: g.player.x, y: g.player.y }, stay: VILLAIN_STAY, nextThrow: 100 };
+    update(g, idle, 0.016, r);
+    expect(g.villainsEaten).toBe(1);
+    startRound(g, r);
+    expect(g.villainsEaten).toBe(0);
+    expect(g.gulp).toBe(0);
   });
 
   it("kills the player with the third poop of a round, until a new one starts", () => {

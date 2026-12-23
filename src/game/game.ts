@@ -7,7 +7,8 @@
 // those change the body, never the score. It first became a woman; a later player made it a dinosaur.
 // Another asked for a villain who scatters poop: eating one undoes a star's worth of the change and slows
 // the player for a while; the third one in a round is deadly. And another asked to get bigger and bigger
-// from the tenth star on. Everything else is meant to come from players.
+// from the tenth star on, and another to catch and eat the villain itself. Everything else is meant to
+// come from players.
 
 export const WORLD = { width: 960, height: 600 } as const;
 /** 0: the round is over on the first step after it starts. */
@@ -36,6 +37,10 @@ const VILLAIN_SPEED = 170;
 export const VILLAIN_AWAY = 5;
 /** Seconds the villain stays before it walks off. */
 export const VILLAIN_STAY = 12;
+/** Stars of change the villain is worth when it is caught and eaten. */
+export const VILLAIN_WORTH = 3;
+/** Seconds the "ate the villain" message stays. */
+export const GULP_SECONDS = 2;
 /** Seconds between two throws. */
 const THROW_EVERY = 1.5;
 export const POOP_RADIUS = 14;
@@ -102,10 +107,14 @@ export interface GameState {
   sick: number;
   /** Poops eaten since the round started. Stars do not undo them. */
   poopsEaten: number;
+  /** Villains caught and eaten since the round started. */
+  villainsEaten: number;
+  /** Seconds left of showing that the villain was just eaten. */
+  gulp: number;
   /** Killed by poop: nothing moves until a new round. */
   dead: boolean;
   score: number;
-  /** Stars eaten since the round started, after its end too, less one for each poop. */
+  /** Stars eaten since the round started, after its end too, less one for each poop, plus VILLAIN_WORTH per villain. */
   eaten: number;
   /** How far the body has changed: 0 a square, 1 a dinosaur. Follows `eaten` smoothly. */
   change: number;
@@ -174,6 +183,8 @@ export function createGame(): GameState {
     poops: [],
     sick: 0,
     poopsEaten: 0,
+    villainsEaten: 0,
+    gulp: 0,
     dead: false,
     score: 0,
     eaten: 0,
@@ -200,6 +211,8 @@ export function startRound(state: GameState, random: Random): void {
   state.poops = [];
   state.sick = 0;
   state.poopsEaten = 0;
+  state.villainsEaten = 0;
+  state.gulp = 0;
   state.dead = false;
   state.stars = [];
   for (let i = 0; i < STAR_COUNT; i++) state.stars.push(spawnStar(state, random));
@@ -230,9 +243,10 @@ function touchesPlayer(state: GameState, p: Vec, radius: number): boolean {
 /** A place in the middle of the field, clear of the texts at its edges and the restart button. */
 const villainGoal = (random: Random): Vec => ({ x: 80 + random() * (WORLD.width - 160), y: 130 + random() * 300 });
 
-/** The villain comes, wanders about throwing poop, and walks off. Poop that is touched is eaten. */
+/** The villain comes, wanders about throwing poop, and walks off. Poop that is touched is eaten, and so is the villain. */
 function villainAndPoop(state: GameState, dt: number, random: Random): void {
   state.sick = Math.max(0, state.sick - dt);
+  state.gulp = Math.max(0, state.gulp - dt);
 
   const v = state.villain;
   if (!v) {
@@ -257,7 +271,16 @@ function villainAndPoop(state: GameState, dt: number, random: Random): void {
       state.villain = null;
       state.villainIn = VILLAIN_AWAY;
     }
-    if (v.stay > 0) {
+    if (state.villain && !state.dead && touchesPlayer(state, v, VILLAIN_SIZE * 0.4)) {
+      // Caught: it is eaten whole, worth a few stars, and its poison is gone. It comes back later.
+      for (let i = 0; i < 14; i++) state.sparks.push({ x: v.x + (random() - 0.5) * 50, y: v.y + (random() - 0.5) * 50, life: 0.4 + random() * 0.3 });
+      state.villain = null;
+      state.villainIn = VILLAIN_AWAY;
+      state.villainsEaten++;
+      state.eaten += VILLAIN_WORTH;
+      state.sick = 0;
+      state.gulp = GULP_SECONDS;
+    } else if (v.stay > 0) {
       v.nextThrow -= dt;
       if (v.nextThrow <= 0) {
         v.nextThrow = THROW_EVERY;

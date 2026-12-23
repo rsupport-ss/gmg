@@ -1,7 +1,7 @@
 // Draws a GameState on the canvas. The world is WORLD.width × WORLD.height and is scaled to fit,
 // centered, whatever the shape of the screen.
 
-import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
+import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, VILLAIN_WORTH, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 
 const COLOR = {
   page: "#11131c",
@@ -463,7 +463,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     if (ROUND_SECONDS > 0) ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
   } else if (state.phase === "ready") {
     text(ctx, "게임 만들기 게임", cx, 150, 54, COLOR.ink, "center", 800);
-    const y = paragraph(ctx, "별을 먹으면 공룡으로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 3개 먹으면 사망! 다음 변화는 프롬프트로.", cx, 222, 21, COLOR.dim, 620);
+    const y = paragraph(ctx, "별을 먹으면 공룡으로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 3개 먹으면 사망! 빌런은 잡아먹을 수 있어요. 다음 변화는 프롬프트로.", cx, 222, 21, COLOR.dim, 620);
     text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
   } else {
     // The result stays at the edges: the player can still walk around and eat stars in between.
@@ -472,6 +472,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     const steps = growthSteps(state.eaten);
     text(ctx, steps === GROWTH_STEPS ? "변신 완료! 크기 최대" : steps > 0 ? `변신 완료! 크기 ${steps} / ${GROWTH_STEPS}` : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dino, "left", 700);
     if (state.poopsEaten > 0) text(ctx, `똥독 ${state.poopsEaten} / ${DEADLY_POOPS}`, WORLD.width - 28, 36, 20, state.poopsEaten >= DEADLY_POOPS - 1 ? COLOR.warn : COLOR.sick, "right", 700);
+    if (state.villainsEaten > 0) text(ctx, `빌런 냠 × ${state.villainsEaten}`, WORLD.width - 28, 64, 18, COLOR.villain, "right", 700);
     if (state.dead) {
       // A dark edge keeps the words readable where the body lies under them.
       ctx.save();
@@ -482,8 +483,9 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
         text(ctx, `똥을 ${DEADLY_POOPS}개나 먹었어요`, cx, 206, 22, COLOR.ink, "center", 600);
       }
       ctx.restore();
-    } else if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
-    else if (state.villain) text(ctx, "빌런 등장! 똥 조심", 28, 64, 18, COLOR.warn, "left", 700);
+    } else if (state.gulp > 0) text(ctx, `빌런을 잡아먹었다! 변신 +${VILLAIN_WORTH}`, 28, 64, 18, COLOR.villain, "left", 700);
+    else if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
+    else if (state.villain) text(ctx, "빌런 등장! 잡아먹기 · 똥 조심", 28, 64, 18, COLOR.warn, "left", 700);
     if (state.eaten === 0 && !state.dead) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 공룡 변신" : "방향키로 이동 · 별을 먹으면 공룡 변신", cx, 400, 20, COLOR.ink, "center", 600);
     const b = RESTART_BUTTON;
     roundRect(ctx, b.x, b.y, b.width, b.height, 14);
