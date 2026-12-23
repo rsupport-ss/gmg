@@ -71,6 +71,9 @@ void myBest().then((b) => {
   if (b !== null) best = Math.max(best, b);
 });
 
+// GameDuck shows the game in a frame: ask for the keyboard, so keys work before the first click.
+window.focus();
+
 let last = performance.now();
 function frame(now: number) {
   // A step never covers more than 50 ms, so a tab that was in the background does not jump ahead.

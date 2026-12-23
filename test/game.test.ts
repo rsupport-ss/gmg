@@ -29,6 +29,18 @@ describe("the game", () => {
     expect(g.timeLeft).toBe(ROUND_SECONDS);
   });
 
+  it("starts with a walking key, which does not restart after the end", () => {
+    const g = createGame();
+    const r = seeded();
+    const right = { ...idle, dir: { x: 1, y: 0 } };
+    update(g, right, 0.016, r);
+    expect(g.phase).toBe("playing");
+    const x = g.player.x;
+    for (let i = 0; i < 60; i++) update(g, right, 0.016, r);
+    expect(g.phase).toBe("over");
+    expect(g.player.x).toBeGreaterThan(x);
+  });
+
   it("moves with keys and stays inside the world", () => {
     const g = createGame();
     const r = seeded();
