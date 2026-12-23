@@ -51,10 +51,24 @@ describe("walking controls", () => {
     expect(input.read().dir).toEqual({ x: 0, y: 0 });
   });
 
-  it("presses buttons with the mouse but does not walk to it", () => {
-    fire(canvas, "pointerdown", { pointerId: 1, pointerType: "mouse", clientX: 5, clientY: 6 });
+  it("does nothing on a mouse click", () => {
+    fire(canvas, "pointerdown", { pointerId: 1, pointerType: "mouse", button: 0, clientX: 5, clientY: 6 });
+    expect(input.read()).toMatchObject({ target: null, action: false, press: null });
+  });
+
+  it("clicks where the mouse points with Scroll Lock, once per press", () => {
     fire(canvas, "pointermove", { pointerId: 1, pointerType: "mouse", clientX: 50, clientY: 60 });
-    expect(input.read()).toMatchObject({ target: null, action: true, press: { x: 5, y: 6 } });
+    fire(page, "keydown", { code: "ScrollLock" });
+    expect(input.read()).toMatchObject({ target: null, action: true, press: { x: 50, y: 60 } });
+    fire(page, "keydown", { code: "ScrollLock", repeat: true });
+    expect(input.read()).toMatchObject({ action: false, press: null });
+  });
+
+  it("is a plain press with Scroll Lock while the mouse is not over the game", () => {
+    fire(canvas, "pointermove", { pointerId: 1, pointerType: "mouse", clientX: 50, clientY: 60 });
+    fire(canvas, "pointerleave", { pointerId: 1, pointerType: "mouse" });
+    fire(page, "keydown", { code: "ScrollLock" });
+    expect(input.read()).toMatchObject({ action: true, press: null });
   });
 
   it("walks to a finger", () => {

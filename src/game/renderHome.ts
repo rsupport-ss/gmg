@@ -1,6 +1,7 @@
 // Draws going home: the button for it, and the switched-off screen with the hero asleep at home.
 
 import { HOME_BUTTON, HOME_OFF_SECONDS, WORLD, type GameState } from "./game";
+import { CLICK_HINT } from "./input";
 import { roundRect, text } from "./render";
 
 const INK = "#f4f1e8";
@@ -84,5 +85,5 @@ export function drawOff(ctx: CanvasRenderingContext2D, state: GameState, clock: 
   text(ctx, "집에 도착! 게임 꺼짐", cx, small ? 40 : 110, small ? 32 : 54, INK, "center", 800);
   text(ctx, `이번 모험 ${state.score}점 · Lv.${state.rpg.level} 용사`, cx, small ? 76 : 170, small ? 18 : 26, DIM);
   house(ctx, cx, small ? 536 : 430, small ? 1.15 : 2.5, clock);
-  text(ctx, touch ? "화면을 눌러 다시 켜기" : "스페이스 또는 클릭으로 다시 켜기", cx, small ? 568 : 500, small ? 20 : 28, GOLD, "center", 700);
+  text(ctx, touch ? "화면을 눌러 다시 켜기" : `${CLICK_HINT} 또는 스페이스로 다시 켜기`, cx, small ? 568 : 500, small ? 20 : 28, GOLD, "center", 700);
 }
