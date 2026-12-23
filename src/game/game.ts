@@ -171,9 +171,11 @@ export function update(state: GameState, input: Input, dt: number, random: Rando
   state.sparks = state.sparks.filter((s) => s.life > 0);
 
   if (state.phase !== "playing") {
+    // Walking keys start the first round too, so the whole game can be played without the mouse.
+    const walk = input.dir.x !== 0 || input.dir.y !== 0;
     // A short pause after a round so a held key does not skip the result.
     const restart = state.phaseTime > 0.6 && (input.press === null || onRestart(input.press));
-    if (input.action && (state.phase === "ready" || restart)) startRound(state, random);
+    if (state.phase === "ready" ? input.action || walk : input.action && restart) startRound(state, random);
     else if (state.phase === "over") walkAndEat(state, input, dt, random);
     return { collected: 0, ended: false };
   }

@@ -29,14 +29,17 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
   let action = false;
   let press: Vec | null = null;
 
-  const typing = (e: Event) => e.target instanceof HTMLElement && e.target.closest("input, textarea, button, [contenteditable]") !== null;
+  const on = (e: Event, selector: string) => e.target instanceof HTMLElement && e.target.closest(selector) !== null;
+  const typing = (e: Event) => on(e, "input, textarea, [contenteditable]");
 
   window.addEventListener("keydown", (e) => {
     if (!enabled() || typing(e)) return;
     if (e.code in KEYS) {
       held.add(e.code);
       e.preventDefault();
-    } else if ((e.code === "Space" || e.code === "Enter") && !e.repeat) {
+    } else if ((e.code === "Space" || e.code === "Enter") && !e.repeat && !on(e, "button")) {
+      // On a focused button these press the button. Walking keys mean nothing there, so they still walk:
+      // closing the panel leaves the focus on its button.
       action = true;
       press = null;
       e.preventDefault();

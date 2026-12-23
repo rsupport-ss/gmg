@@ -276,14 +276,14 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
   } else if (state.phase === "ready") {
     text(ctx, "게임 만들기 게임", cx, 150, 54, COLOR.ink, "center", 800);
     const y = paragraph(ctx, "시작하자마자 끝나지만, 끝난 뒤에도 별을 먹으면 점점 여자로 변해요. 다음에 무엇이 될지는 여러분이 프롬프트로 정합니다.", cx, 222, 21, COLOR.dim, 620);
-    text(ctx, extras.touch ? "화면을 눌러 시작" : "스페이스 또는 클릭으로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
+    text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, Math.max(y + 150, 440), 22, COLOR.player, "center", 700);
   } else {
     // The result stays at the edges: the player can still walk around and eat stars in between.
     text(ctx, "게임 종료!", cx, 34, 26, COLOR.ink, "center", 800);
     text(ctx, state.score >= extras.best && state.score > 0 ? `★ ${state.score} · 최고 기록이에요` : `★ ${state.score} · 최고 기록 ★ ${extras.best}`, cx, 66, 18, COLOR.star, "center", 600);
     const done = state.eaten >= STARS_TO_CHANGE;
     text(ctx, done ? "변신 완료!" : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dress, "left", 700);
-    if (state.eaten === 0) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 변신" : "방향키 또는 마우스로 이동 · 별을 먹으면 변신", cx, 400, 20, COLOR.ink, "center", 600);
+    if (state.eaten === 0) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 변신" : "방향키로 이동 · 별을 먹으면 변신", cx, 400, 20, COLOR.ink, "center", 600);
     const b = RESTART_BUTTON;
     roundRect(ctx, b.x, b.y, b.width, b.height, 14);
     ctx.fillStyle = COLOR.player;
