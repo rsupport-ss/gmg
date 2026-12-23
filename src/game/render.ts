@@ -1,13 +1,13 @@
 // Draws a GameState on the canvas. The world is WORLD.width × WORLD.height and is scaled to fit,
 // centered, whatever the shape of the screen.
 
-import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, ROUND_SECONDS, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, VILLAIN_WORTH, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
+import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, VILLAIN_WORTH, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 import { RECIPE } from "./recipe";
+import { drawActors, drawFloaters, drawLand, drawStatus, drawSword, groundColor } from "./renderRpg";
+import { QUESTS } from "./rpg";
 
 const COLOR = {
   page: "#11131c",
-  field: "#191c2a",
-  dot: "#2a2f45",
   ink: "#f4f1e8",
   dim: "#9aa0b8",
   player: "#ffd166",
@@ -50,7 +50,7 @@ export function toWorld(view: View, x: number, y: number): Vec {
   return { x: (x - view.offsetX) / view.scale, y: (y - view.offsetY) / view.scale };
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -70,7 +70,7 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, tu
   ctx.closePath();
 }
 
-function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = "center", weight = 600) {
+export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = "center", weight = 600) {
   ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.fillStyle = color;
   ctx.textAlign = align;
@@ -454,13 +454,12 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
   ctx.scale(view.scale, view.scale);
 
   roundRect(ctx, 0, 0, WORLD.width, WORLD.height, 22);
-  ctx.fillStyle = COLOR.field;
+  ctx.fillStyle = groundColor(state);
   ctx.fill();
   ctx.save();
   ctx.clip();
 
-  ctx.fillStyle = COLOR.dot;
-  for (let y = 30; y < WORLD.height; y += 40) for (let x = 30; x < WORLD.width; x += 40) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+  drawLand(ctx, state);
   if (!around) recipeOnField(ctx, state.phase === "ready" ? 178 : 112);
 
   if (state.phase !== "ready") {
@@ -478,6 +477,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     }
     ctx.globalAlpha = 1;
     for (const p of state.poops) if (p.age >= POOP_FLIGHT) poop(ctx, p);
+    drawActors(ctx, state, extras.clock);
   }
 
   // It bobs while it waits; once a round has begun it stands where the rules say.
@@ -501,46 +501,51 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
   // Lying down it is as wide as it was tall: keep all of it on the field.
   const reach = playerHalfHeight(state.change, state.size) * fall;
   const x = Math.min(WORLD.width - reach, Math.max(reach, state.player.x));
+  if (!state.dead) drawSword(ctx, state, { x, y: state.player.y + idle });
+  // Blinks while nothing can hurt it.
+  if (state.phase === "playing" && state.rpg.safe > 0 && Math.floor(extras.clock * 14) % 2 === 0) ctx.globalAlpha = 0.45;
   player(ctx, x, state.player.y + idle, state.facing, state.side, state.change, state.size, fall);
+  ctx.globalAlpha = 1;
   if (state.sick > 0 && !state.dead) sickness(ctx, state, extras.clock);
   if (!state.dead) villainAndThrown();
+  drawFloaters(ctx, state);
   ctx.restore();
 
   const cx = WORLD.width / 2;
   if (state.phase === "playing") {
-    text(ctx, `★ ${state.score}`, 28, 36, 28, COLOR.ink, "left", 700);
-    const left = Math.ceil(state.timeLeft);
-    text(ctx, `${left}`, WORLD.width - 28, 36, 28, left <= 5 ? COLOR.warn : COLOR.ink, "right", 700);
-    // Time bar along the top edge.
-    ctx.fillStyle = left <= 5 ? COLOR.warn : COLOR.player;
-    if (ROUND_SECONDS > 0) ctx.fillRect(0, 0, WORLD.width * (state.timeLeft / ROUND_SECONDS), 4);
+    drawStatus(ctx, state);
+    const steps = growthSteps(state.eaten);
+    if (state.gulp > 0) text(ctx, `빌런을 잡아먹었다! 변신 +${VILLAIN_WORTH}`, 28, 84, 17, COLOR.villain, "left", 700);
+    else if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 84, 17, COLOR.sick, "left", 700);
+    else if (state.villain) text(ctx, "빌런 등장! 잡아먹기 · 똥 조심", 28, 84, 17, COLOR.warn, "left", 700);
+    else text(ctx, steps === GROWTH_STEPS ? "공룡 변신 완료! 크기 최대" : steps > 0 ? `공룡 변신 완료! 크기 ${steps} / ${GROWTH_STEPS}` : `공룡 변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 84, 17, COLOR.dino, "left", 700);
+    if (state.poopsEaten > 0) text(ctx, `똥독 ${state.poopsEaten} / ${DEADLY_POOPS}`, WORLD.width - 28, 78, 17, state.poopsEaten >= DEADLY_POOPS - 1 ? COLOR.warn : COLOR.sick, "right", 700);
   } else if (state.phase === "ready") {
-    text(ctx, "게임 만들기 게임", cx, around ? 150 : 56, around ? 54 : 44, COLOR.ink, "center", 800);
-    const y = paragraph(ctx, "별을 먹으면 공룡으로 변하고, 10개부터는 점점 커져요. 빌런의 똥은 3개 먹으면 사망! 빌런은 잡아먹을 수 있어요. 다음 변화는 프롬프트로.", cx, around ? 222 : 104, around ? 21 : 19, COLOR.dim, around ? 620 : 800);
+    text(ctx, "게임 만들기 게임", cx, around ? 100 : 56, around ? 54 : 44, COLOR.ink, "center", 800);
+    const y = paragraph(ctx, "몬스터를 잡아 레벨을 올리고 마왕을 물리치는 RPG! 가까이 가면 저절로 공격해요. 별은 회복과 공룡 변신, 빌런은 잡아먹기, 똥은 3개 먹으면 사망!", cx, around ? 168 : 104, around ? 21 : 19, COLOR.dim, around ? 620 : 800);
     text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, around ? Math.max(y + 150, 440) : 530, 22, COLOR.player, "center", 700);
   } else {
-    // The result stays at the edges: the player can still walk around and eat stars in between.
-    text(ctx, "게임 종료!", cx, 34, 26, COLOR.ink, "center", 800);
-    text(ctx, state.score >= extras.best && state.score > 0 ? `★ ${state.score} · 최고 기록이에요` : `★ ${state.score} · 최고 기록 ★ ${extras.best}`, cx, 66, 18, COLOR.star, "center", 600);
-    const steps = growthSteps(state.eaten);
-    text(ctx, steps === GROWTH_STEPS ? "변신 완료! 크기 최대" : steps > 0 ? `변신 완료! 크기 ${steps} / ${GROWTH_STEPS}` : `변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 36, 20, COLOR.dino, "left", 700);
+    // The result stays at the edges: after a victory the player can still walk around and eat stars in between.
+    text(ctx, state.won ? "마왕을 물리쳤다!" : "모험 끝!", cx, 34, 26, state.won ? COLOR.player : COLOR.ink, "center", 800);
+    text(ctx, state.score >= extras.best && state.score > 0 ? `${state.score}점 · 최고 기록이에요` : `${state.score}점 · 최고 기록 ${extras.best}점`, cx, 66, 18, COLOR.star, "center", 600);
+    text(ctx, `Lv.${state.rpg.level} 용사`, 28, 36, 20, COLOR.ink, "left", 700);
+    text(ctx, `퀘스트 ${state.rpg.quest} / ${QUESTS.length} 완료`, 28, 64, 18, COLOR.dim, "left", 700);
     if (state.poopsEaten > 0) text(ctx, `똥독 ${state.poopsEaten} / ${DEADLY_POOPS}`, WORLD.width - 28, 36, 20, state.poopsEaten >= DEADLY_POOPS - 1 ? COLOR.warn : COLOR.sick, "right", 700);
     if (state.villainsEaten > 0) text(ctx, `빌런 냠 × ${state.villainsEaten}`, WORLD.width - 28, 64, 18, COLOR.villain, "right", 700);
     if (state.dead) {
+      const poisoned = state.poopsEaten >= DEADLY_POOPS;
+      const place = QUESTS[state.rpg.quest]?.place ?? "";
       // A dark edge keeps the words readable where the body lies under them.
       ctx.save();
       ctx.shadowColor = COLOR.page;
       ctx.shadowBlur = 12;
       for (let i = 0; i < 3; i++) {
         // Under the recipe where that is on the field.
-        text(ctx, "똥독으로 사망", cx, around ? 150 : 440, around ? 60 : 38, COLOR.warn, "center", 800);
-        text(ctx, `똥을 ${DEADLY_POOPS}개나 먹었어요`, cx, around ? 206 : 474, around ? 22 : 18, COLOR.ink, "center", 600);
+        text(ctx, poisoned ? "똥독으로 사망" : "용사가 쓰러졌다", cx, around ? 150 : 440, around ? 60 : 38, COLOR.warn, "center", 800);
+        text(ctx, poisoned ? `똥을 ${DEADLY_POOPS}개나 먹었어요` : `${place}에서 체력이 다했어요`, cx, around ? 206 : 474, around ? 22 : 18, COLOR.ink, "center", 600);
       }
       ctx.restore();
-    } else if (state.gulp > 0) text(ctx, `빌런을 잡아먹었다! 변신 +${VILLAIN_WORTH}`, 28, 64, 18, COLOR.villain, "left", 700);
-    else if (state.sick > 0) text(ctx, steps > 0 ? "으악, 똥! 작아지고 느려짐" : "으악, 똥! 변신 줄고 느려짐", 28, 64, 18, COLOR.sick, "left", 700);
-    else if (state.villain) text(ctx, "빌런 등장! 잡아먹기 · 똥 조심", 28, 64, 18, COLOR.warn, "left", 700);
-    if (state.eaten === 0 && !state.dead) text(ctx, extras.touch ? "화면을 누르고 있으면 이동 · 별을 먹으면 공룡 변신" : "방향키로 이동 · 별을 먹으면 공룡 변신", cx, around ? 400 : 464, 20, COLOR.ink, "center", 600);
+    }
     const b = RESTART_BUTTON;
     roundRect(ctx, b.x, b.y, b.width, b.height, 14);
     ctx.fillStyle = COLOR.player;

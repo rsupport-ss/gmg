@@ -8,12 +8,14 @@
 // Another asked for a villain who scatters poop: eating one undoes a star's worth of the change and slows
 // the player for a while; the third one in a round is deadly. And another asked to get bigger and bigger
 // from the tenth star on, and another to catch and eat the villain itself. A cheesecake recipe a player
-// asked for is always on the screen (recipe.ts); it changes no rule. Everything else is meant to
-// come from players.
+// asked for is always on the screen (recipe.ts); it changes no rule. Then a player asked for the genre to
+// become an RPG (rpg.ts): a round is now an adventure that lasts until the hero dies or beats the demon
+// king, instead of being over at once. Stars, dinosaur, villain and poop live on in it. Everything else
+// is meant to come from players.
+
+import { adventure, createRpg, fadeRpg, gainXp, heal, STAR_HEAL, STAR_XP, VILLAIN_XP, type Rpg } from "./rpg";
 
 export const WORLD = { width: 960, height: 600 } as const;
-/** 0: the round is over on the first step after it starts. */
-export const ROUND_SECONDS: number = 0;
 export const PLAYER_SIZE = 34;
 export const PLAYER_SPEED = 330;
 export const STAR_RADIUS = 13;
@@ -112,16 +114,19 @@ export interface GameState {
   villainsEaten: number;
   /** Seconds left of showing that the villain was just eaten. */
   gulp: number;
-  /** Killed by poop: nothing moves until a new round. */
+  /** Killed by poop or a monster: nothing moves until a new round. */
   dead: boolean;
+  /** The demon king is beaten. */
+  won: boolean;
+  rpg: Rpg;
+  /** Experience from quest monsters, plus a bonus for beating the king that is higher when quick. */
   score: number;
-  /** Stars eaten since the round started, after its end too, less one for each poop, plus VILLAIN_WORTH per villain. */
+  /** Stars eaten since the round started, after a victory too, less one for each poop, plus VILLAIN_WORTH per villain. */
   eaten: number;
   /** How far the body has changed: 0 a square, 1 a dinosaur. Follows `eaten` smoothly. */
   change: number;
   /** How many times its usual size the body is, 1..BIGGEST. Follows `eaten` smoothly. */
   size: number;
-  timeLeft: number;
   /** Seconds since this phase began. */
   phaseTime: number;
   nextStarId: number;
@@ -187,11 +192,12 @@ export function createGame(): GameState {
     villainsEaten: 0,
     gulp: 0,
     dead: false,
+    won: false,
+    rpg: createRpg(),
     score: 0,
     eaten: 0,
     change: 0,
     size: 1,
-    timeLeft: ROUND_SECONDS,
     phaseTime: 0,
     nextStarId: 1,
   };
@@ -205,7 +211,6 @@ export function startRound(state: GameState, random: Random): void {
   state.eaten = 0;
   state.change = 0;
   state.size = 1;
-  state.timeLeft = ROUND_SECONDS;
   state.sparks = [];
   state.villain = null;
   state.villainIn = VILLAIN_AWAY;
@@ -215,6 +220,8 @@ export function startRound(state: GameState, random: Random): void {
   state.villainsEaten = 0;
   state.gulp = 0;
   state.dead = false;
+  state.won = false;
+  state.rpg = createRpg();
   state.stars = [];
   for (let i = 0; i < STAR_COUNT; i++) state.stars.push(spawnStar(state, random));
 }
@@ -279,6 +286,7 @@ function villainAndPoop(state: GameState, dt: number, random: Random): void {
       state.villainIn = VILLAIN_AWAY;
       state.villainsEaten++;
       state.eaten += VILLAIN_WORTH;
+      gainXp(state, VILLAIN_XP);
       state.sick = 0;
       state.gulp = GULP_SECONDS;
     } else if (v.stay > 0) {
@@ -332,8 +340,12 @@ function walkAndEat(state: GameState, input: Input, dt: number, random: Random):
     return false;
   });
   state.eaten += eaten;
+  if (eaten > 0) {
+    heal(state, STAR_HEAL * eaten);
+    // Experience only while there is a quest to need it for.
+    if (state.phase === "playing") gainXp(state, STAR_XP * eaten);
+  }
   while (state.stars.length < STAR_COUNT) state.stars.push(spawnStar(state, random));
-  villainAndPoop(state, dt, random);
   return eaten;
 }
 
@@ -342,6 +354,7 @@ export function update(state: GameState, input: Input, dt: number, random: Rando
   state.phaseTime += dt;
   for (const s of state.sparks) s.life -= dt;
   state.sparks = state.sparks.filter((s) => s.life > 0);
+  fadeRpg(state.rpg, dt);
 
   if (state.phase !== "playing") {
     // Walking keys start the first round too, so the whole game can be played without the mouse.
@@ -349,21 +362,24 @@ export function update(state: GameState, input: Input, dt: number, random: Rando
     // A short pause after a round so a held key does not skip the result.
     const restart = state.phaseTime > 0.6 && (input.press === null || onRestart(input.press));
     if (state.phase === "ready" ? input.action || walk : input.action && restart) startRound(state, random);
-    else if (state.phase === "over" && !state.dead) {
-      walkAndEat(state, input, dt, random);
-      // The end begins anew, so what was pressed while dying does not skip it.
-      if (state.dead) state.phaseTime = 0;
-    }
+    // After a victory it is peaceful: the hero walks about and eats stars.
+    else if (state.phase === "over" && !state.dead) walkAndEat(state, input, dt, random);
     return { collected: 0, ended: false };
   }
 
   const collected = walkAndEat(state, input, dt, random);
-  state.score += collected;
+  villainAndPoop(state, dt, random);
+  state.won = adventure(state, WORLD, (p, radius) => touchesPlayer(state, p, radius), dt, random);
 
-  state.timeLeft = Math.max(0, state.timeLeft - dt);
-  if (state.timeLeft === 0 || state.dead) {
+  if (state.won || state.dead) {
     state.phase = "over";
     state.phaseTime = 0;
+    if (state.won) {
+      state.villain = null;
+      state.poops = [];
+      state.sick = 0;
+      state.gulp = 0;
+    }
     return { collected, ended: true };
   }
   return { collected, ended: false };

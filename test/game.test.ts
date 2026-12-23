@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
+import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
 /** A repeatable random source. */
@@ -11,10 +11,17 @@ function seeded(seed = 1) {
   };
 }
 
-/** A round with time on the clock, for the rules that need one to be running. */
-function startTimedRound(g: GameState, r: () => number, seconds = 60) {
+/** A round in which no monster comes, for the rules that are not about them. */
+function startQuietRound(g: GameState, r: () => number) {
   startRound(g, r);
-  g.timeLeft = seconds;
+  g.rpg.spawnIn = Infinity;
+}
+
+/** As after beating the king: the round is over and the hero may walk about. */
+function win(g: GameState) {
+  g.phase = "over";
+  g.phaseTime = 0;
+  g.won = true;
 }
 
 describe("the game", () => {
@@ -26,7 +33,6 @@ describe("the game", () => {
     update(g, { ...idle, action: true }, 0.016, r);
     expect(g.phase).toBe("playing");
     expect(g.stars).toHaveLength(STAR_COUNT);
-    expect(g.timeLeft).toBe(ROUND_SECONDS);
   });
 
   it("starts with a walking key, which does not restart after the end", () => {
@@ -36,15 +42,17 @@ describe("the game", () => {
     update(g, right, 0.016, r);
     expect(g.phase).toBe("playing");
     const x = g.player.x;
+    for (let i = 0; i < 20; i++) update(g, right, 0.016, r);
+    expect(g.player.x).toBeGreaterThan(x);
+    g.phase = "over";
     for (let i = 0; i < 60; i++) update(g, right, 0.016, r);
     expect(g.phase).toBe("over");
-    expect(g.player.x).toBeGreaterThan(x);
   });
 
   it("moves with keys and stays inside the world", () => {
     const g = createGame();
     const r = seeded();
-    startTimedRound(g, r);
+    startQuietRound(g, r);
     g.stars = [];
     for (let i = 0; i < 400; i++) update(g, { ...idle, dir: { x: -1, y: -1 } }, 0.016, r);
     expect(g.player.x).toBeCloseTo(PLAYER_SIZE / 2);
@@ -55,7 +63,7 @@ describe("the game", () => {
   it("walks to a held pointer and stops there", () => {
     const g = createGame();
     const r = seeded();
-    startTimedRound(g, r);
+    startQuietRound(g, r);
     const target = { x: 200, y: 150 };
     for (let i = 0; i < 300; i++) update(g, { ...idle, target }, 0.016, r);
     expect(Math.hypot(g.player.x - target.x, g.player.y - target.y)).toBeLessThan(8);
@@ -64,13 +72,14 @@ describe("the game", () => {
   it("counts a star the player touches and puts a new one out", () => {
     const g = createGame();
     const r = seeded();
-    startTimedRound(g, r);
+    startQuietRound(g, r);
     g.stars[0]!.x = g.player.x + 4;
     g.stars[0]!.y = g.player.y;
     const taken = g.stars[0]!.id;
     const result = update(g, idle, 0.016, r);
     expect(result.collected).toBeGreaterThanOrEqual(1);
-    expect(g.score).toBe(result.collected);
+    // Stars are for the body and health: points come from quests.
+    expect(g.score).toBe(0);
     expect(g.stars).toHaveLength(STAR_COUNT);
     expect(g.stars.some((s) => s.id === taken)).toBe(false);
     for (const s of g.stars) {
@@ -81,20 +90,11 @@ describe("the game", () => {
     }
   });
 
-  it("is over on the first step after it starts, with no score", () => {
+  it("lets the player eat stars after a victory: the body changes little by little, the score does not", () => {
     const g = createGame();
     const r = seeded();
-    update(g, { ...idle, action: true }, 0.016, r);
-    expect(update(g, idle, 0.016, r).ended).toBe(true);
-    expect(g.phase).toBe("over");
-    expect(g.score).toBe(0);
-  });
-
-  it("lets the player eat stars after the end: the body changes little by little, the score does not", () => {
-    const g = createGame();
-    const r = seeded();
-    startRound(g, r);
-    update(g, idle, 0.016, r);
+    startQuietRound(g, r);
+    win(g);
     expect(g.phase).toBe("over");
     expect(g.change).toBe(0);
     let before = 0;
@@ -121,7 +121,7 @@ describe("the game", () => {
   it("looks to the side it last walked to, also while going straight up or down", () => {
     const g = createGame();
     const r = seeded();
-    startTimedRound(g, r);
+    startQuietRound(g, r);
     expect(g.side).toBe(1);
     update(g, { ...idle, dir: { x: -1, y: 0 } }, 0.016, r);
     expect(g.side).toBe(-1);
@@ -135,7 +135,7 @@ describe("the game", () => {
   it("reaches as wide as the dinosaur's body once changed", () => {
     const g = createGame();
     const r = seeded();
-    startTimedRound(g, r);
+    startQuietRound(g, r);
     const beside = () => [{ id: 900, x: g.player.x + GROWN_WIDTH / 2 + 5, y: g.player.y, age: 1 }];
     g.stars = beside();
     expect(update(g, idle, 0.016, r).collected).toBe(0);
@@ -148,7 +148,7 @@ describe("the game", () => {
   it("gets bigger with every star from the tenth on, up to a limit", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startQuietRound(g, r);
     update(g, idle, 0.016, r);
     // Nothing else to touch: one star at a time, and no villain.
     const eat = () => {
@@ -186,15 +186,15 @@ describe("the game", () => {
     for (let i = 0; i < 40; i++) update(g, idle, 0.016, r);
     expect(g.size).toBeLessThan(BIGGEST - 0.05);
     expect(g.score).toBe(0);
-    startRound(g, r);
+    startQuietRound(g, r);
     expect(g.size).toBe(1);
   });
 
   it("after the end, a press walks unless it is on the restart button", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
-    update(g, idle, 0.016, r);
+    startQuietRound(g, r);
+    win(g);
     for (let i = 0; i < 50; i++) update(g, idle, 0.016, r);
     const away = { x: 200, y: 300 };
     const x = g.player.x;
@@ -212,7 +212,7 @@ describe("the game", () => {
   it("sends a villain who scatters poop inside the field, walks off and comes back", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startQuietRound(g, r);
     // In a corner, out of its way, so it is not eaten.
     g.player = { x: 20, y: 580 };
     const visits: boolean[] = [];
@@ -239,7 +239,7 @@ describe("the game", () => {
   it("punishes eating a landed poop: one step of the change back, and slow for a while", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startQuietRound(g, r);
     update(g, idle, 0.016, r);
     g.eaten = STARS_TO_CHANGE;
     g.change = 1;
@@ -271,7 +271,7 @@ describe("the game", () => {
     update(g, idle, 0.016, r);
     expect(g.eaten).toBe(0);
     // A new round forgets it all.
-    startRound(g, r);
+    startQuietRound(g, r);
     expect(g.sick).toBe(0);
     expect(g.poops).toHaveLength(0);
     expect(g.villain).toBeNull();
@@ -280,7 +280,7 @@ describe("the game", () => {
   it("lets the player catch and eat the villain: a few stars of change, no more sickness, and it comes back later", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startQuietRound(g, r);
     update(g, idle, 0.016, r);
     g.stars = g.stars.map((s) => ({ ...s, x: 40, y: 560 }));
     g.sick = SICK_SECONDS;
@@ -306,7 +306,7 @@ describe("the game", () => {
     g.villain = { x: g.player.x, y: g.player.y, goal: { x: g.player.x, y: g.player.y }, stay: VILLAIN_STAY, nextThrow: 100 };
     update(g, idle, 0.016, r);
     expect(g.villainsEaten).toBe(1);
-    startRound(g, r);
+    startQuietRound(g, r);
     expect(g.villainsEaten).toBe(0);
     expect(g.gulp).toBe(0);
   });
@@ -314,7 +314,7 @@ describe("the game", () => {
   it("kills the player with the third poop of a round, until a new one starts", () => {
     const g = createGame();
     const r = seeded();
-    startRound(g, r);
+    startQuietRound(g, r);
     update(g, idle, 0.016, r);
     const eatPoop = () => {
       g.villainIn = 100;
@@ -347,28 +347,12 @@ describe("the game", () => {
   it("ends a running round when the player dies", () => {
     const g = createGame();
     const r = seeded();
-    startTimedRound(g, r);
+    startQuietRound(g, r);
     g.poopsEaten = DEADLY_POOPS - 1;
     g.poops = [0, 1].map(() => ({ x: g.player.x, y: g.player.y, from: { x: 0, y: 0 }, age: POOP_FLIGHT }));
     expect(update(g, idle, 0.016, r).ended).toBe(true);
     expect(g.phase).toBe("over");
     expect(g.poopsEaten).toBe(DEADLY_POOPS);
     expect(update(g, idle, 0.016, r).ended).toBe(false);
-  });
-
-  it("ends when time runs out, once, and restarts only after a short pause", () => {
-    const g = createGame();
-    const r = seeded();
-    startTimedRound(g, r, 30);
-    let ended = 0;
-    for (let i = 0; i < 30 * 25 + 5; i++) if (update(g, idle, 0.04, r).ended) ended++;
-    expect(ended).toBe(1);
-    expect(g.phase).toBe("over");
-    update(g, { ...idle, action: true }, 0.016, r);
-    expect(g.phase).toBe("over");
-    for (let i = 0; i < 50; i++) update(g, idle, 0.016, r);
-    update(g, { ...idle, action: true }, 0.016, r);
-    expect(g.phase).toBe("playing");
-    expect(g.score).toBe(0);
   });
 });
