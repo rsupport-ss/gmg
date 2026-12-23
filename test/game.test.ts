@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIGGEST, createGame, GROWN_HEIGHT, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, WORLD, type GameState, type Input } from "../src/game/game";
+import { BIGGEST, createGame, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, ROUND_SECONDS, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null };
 /** A repeatable random source. */
@@ -118,6 +118,33 @@ describe("the game", () => {
     expect(g.eaten).toBe(0);
   });
 
+  it("looks to the side it last walked to, also while going straight up or down", () => {
+    const g = createGame();
+    const r = seeded();
+    startTimedRound(g, r);
+    expect(g.side).toBe(1);
+    update(g, { ...idle, dir: { x: -1, y: 0 } }, 0.016, r);
+    expect(g.side).toBe(-1);
+    update(g, { ...idle, dir: { x: 0, y: -1 } }, 0.016, r);
+    update(g, idle, 0.016, r);
+    expect(g.side).toBe(-1);
+    update(g, { ...idle, dir: { x: 1, y: 1 } }, 0.016, r);
+    expect(g.side).toBe(1);
+  });
+
+  it("reaches as wide as the dinosaur's body once changed", () => {
+    const g = createGame();
+    const r = seeded();
+    startTimedRound(g, r);
+    const beside = () => [{ id: 900, x: g.player.x + GROWN_WIDTH / 2 + 5, y: g.player.y, age: 1 }];
+    g.stars = beside();
+    expect(update(g, idle, 0.016, r).collected).toBe(0);
+    g.eaten = STARS_TO_CHANGE;
+    g.change = 1;
+    g.stars = beside();
+    expect(update(g, idle, 0.016, r).collected).toBe(1);
+  });
+
   it("gets bigger with every star from the tenth on, up to a limit", () => {
     const g = createGame();
     const r = seeded();
@@ -150,7 +177,7 @@ describe("the game", () => {
     update(g, idle, 0.016, r);
     expect(g.eaten).toBeGreaterThan(eaten);
     for (let i = 0; i < 200; i++) update(g, { ...idle, dir: { x: 1, y: 1 } }, 0.016, r);
-    expect(g.player.x).toBeCloseTo(WORLD.width - (PLAYER_SIZE / 2) * g.size);
+    expect(g.player.x).toBeCloseTo(WORLD.width - (GROWN_WIDTH / 2) * g.size);
     expect(g.player.y).toBeCloseTo(WORLD.height - (GROWN_HEIGHT / 2) * g.size);
     // A poop takes a step back, however many stars were eaten beyond the limit.
     g.player = { x: 480, y: 300 };
