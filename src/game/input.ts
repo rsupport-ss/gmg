@@ -1,18 +1,17 @@
-// Keys and pointer → what the rules call Input. Touch works the same as a mouse: hold and the
-// square walks to the finger.
+// Keys and pointer → what the rules call Input. A player asked for the walking keys to be ` 0 ; 6
+// instead of the arrows and the mouse: each walks to the side of the keyboard it lies on. A mouse only
+// presses the buttons on the screen. A finger still leads the hero, as a phone has no such keys.
 
 import type { Input, Vec } from "./game";
 
 const KEYS: Record<string, Vec> = {
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
-  ArrowUp: { x: 0, y: -1 },
-  ArrowDown: { x: 0, y: 1 },
-  KeyA: { x: -1, y: 0 },
-  KeyD: { x: 1, y: 0 },
-  KeyW: { x: 0, y: -1 },
-  KeyS: { x: 0, y: 1 },
+  Backquote: { x: -1, y: 0 },
+  Digit0: { x: 1, y: 0 },
+  Digit6: { x: 0, y: -1 },
+  Semicolon: { x: 0, y: 1 },
 };
+/** The same keys in words, for the hints on the screen. */
+export const KEYS_HINT = "[ ` ] 왼쪽  [ 0 ] 오른쪽  [ 6 ] 위  [ ; ] 아래";
 
 export interface InputSource {
   /** The input for this step. `action` is true once per press. */
@@ -36,6 +35,8 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
   window.addEventListener("keydown", (e) => {
     if (!enabled() || typing(e)) return;
     if (e.code in KEYS) {
+      // With these it is the browser's own shortcut, such as Ctrl+0 for the zoom.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       held.add(e.code);
       e.preventDefault();
     } else if ((e.code === "Space" || e.code === "Enter") && !e.repeat && !on(e, "button")) {
@@ -56,13 +57,13 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
     if (!enabled()) return;
     pointerId = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
-    target = toWorld(e.clientX, e.clientY);
+    press = toWorld(e.clientX, e.clientY);
+    target = e.pointerType === "mouse" ? null : press;
     action = true;
-    press = target;
     e.preventDefault();
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerId === pointerId) target = toWorld(e.clientX, e.clientY);
+    if (e.pointerId === pointerId && e.pointerType !== "mouse") target = toWorld(e.clientX, e.clientY);
   });
   const release = (e: PointerEvent) => {
     if (e.pointerId !== pointerId) return;
