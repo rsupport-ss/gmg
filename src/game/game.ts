@@ -147,7 +147,7 @@ export interface GameState {
 export interface Input {
   /** A direction from keys, each part -1..1 (0,0: none). */
   dir: Vec;
-  /** A point in the world to walk to (pointer held down), or null. */
+  /** A point in the world to walk to (finger held down), or null. */
   target: Vec | null;
   /** Start or restart was pressed this step. */
   action: boolean;

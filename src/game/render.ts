@@ -2,6 +2,7 @@
 // centered, whatever the shape of the screen.
 
 import { DEADLY_POOPS, GROWTH_STEPS, growthSteps, PLAYER_SIZE, playerHalfHeight, playerHalfWidth, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, STAR_RADIUS, STARS_TO_CHANGE, VILLAIN_SIZE, VILLAIN_WORTH, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
+import { KEYS_HINT } from "./input";
 import { RECIPE } from "./recipe";
 import { drawHomeButton, drawOff } from "./renderHome";
 import { drawActors, drawFloaters, drawLand, drawStatus, drawSword, groundColor } from "./renderRpg";
@@ -528,10 +529,11 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     else if (state.villain) text(ctx, "빌런 등장! 잡아먹기 · 똥 조심", 28, 84, 17, COLOR.warn, "left", 700);
     else text(ctx, steps === GROWTH_STEPS ? "공룡 변신 완료! 크기 최대" : steps > 0 ? `공룡 변신 완료! 크기 ${steps} / ${GROWTH_STEPS}` : `공룡 변신 ${state.eaten} / ${STARS_TO_CHANGE}`, 28, 84, 17, COLOR.dino, "left", 700);
     if (state.poopsEaten > 0) text(ctx, `똥독 ${state.poopsEaten} / ${DEADLY_POOPS}`, WORLD.width - 28, 78, 17, state.poopsEaten >= DEADLY_POOPS - 1 ? COLOR.warn : COLOR.sick, "right", 700);
+    if (!extras.touch) text(ctx, KEYS_HINT, cx, 578, 16, COLOR.dim, "center", 600);
   } else if (state.phase === "ready") {
     text(ctx, "게임 만들기 게임", cx, around ? 100 : 56, around ? 54 : 44, COLOR.ink, "center", 800);
     const y = paragraph(ctx, "몬스터를 잡아 레벨을 올리고 마왕을 물리치는 RPG! 가까이 가면 저절로 공격해요. 별은 회복과 공룡 변신, 빌런은 잡아먹기, 똥은 3개 먹으면 사망!", cx, around ? 168 : 104, around ? 21 : 19, COLOR.dim, around ? 620 : 800);
-    text(ctx, extras.touch ? "화면을 눌러 시작" : "방향키 또는 스페이스로 시작", cx, around ? Math.max(y + 150, 440) : 530, 22, COLOR.player, "center", 700);
+    text(ctx, extras.touch ? "화면을 눌러 시작" : `${KEYS_HINT}  [ 스페이스 ] 시작`, cx, around ? Math.max(y + 150, 440) : 530, 22, COLOR.player, "center", 700);
   } else {
     // The result stays at the edges: after a victory the player can still walk around and eat stars in between.
     text(ctx, state.won ? "마왕을 물리쳤다!" : "모험 끝!", cx, 34, 26, state.won ? COLOR.player : COLOR.ink, "center", 800);
