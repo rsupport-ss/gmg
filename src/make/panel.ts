@@ -6,6 +6,7 @@
 import { MAX_NICKNAME_LENGTH, MAX_PROMPT_LENGTH, cleanNickname, type MakeState, type PublicRequest } from "../../shared/protocol";
 import { BUILD_ID } from "../build";
 import { MakeError, type MakeClient } from "./client";
+import { runFromMouse } from "./flee";
 
 const NICKNAME_KEY = "gmg.nickname";
 const POLL_OPEN = 8000;
@@ -325,6 +326,7 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
   }
 
   openButton.addEventListener("click", () => toggle());
+  runFromMouse(openButton, () => open);
   closeButton.addEventListener("click", () => toggle(false));
   scrim.addEventListener("pointerdown", (e) => {
     if (e.target === scrim) toggle(false);
