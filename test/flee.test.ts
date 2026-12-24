@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOPS, REST, SCARE, createRunner, gap, hop } from "../src/make/flee";
+import { HOPS, REST, SCARE, createRunner, gap, hop, overlap, scatter } from "../src/make/flee";
 
 const screens = [
   { w: 1280, h: 720 },
@@ -22,6 +22,33 @@ describe("the button that runs from the mouse", () => {
           expect(to.x + size.w).toBeLessThanOrEqual(screen.w - 12);
           expect(to.y + size.h).toBeLessThanOrEqual(screen.h - 12);
         }
+  });
+
+  it.each(screens)("starts at random spots with its ten clones, apart and all on a $w x $h screen", (screen) => {
+    // A fixed sequence, so a failure can be repeated.
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const sizes = Array.from({ length: 11 }, () => size);
+    let before = "";
+    for (let round = 0; round < 50; round++) {
+      const boxes = scatter(sizes, screen, random).map((p) => ({ ...p, ...size }));
+      expect(boxes).toHaveLength(11);
+      boxes.forEach((b, i) => {
+        expect(b.x).toBeGreaterThanOrEqual(12);
+        expect(b.y).toBeGreaterThanOrEqual(12);
+        expect(b.x + b.w).toBeLessThanOrEqual(screen.w - 12);
+        expect(b.y + b.h).toBeLessThanOrEqual(screen.h - 12);
+        for (const other of boxes.slice(i + 1)) expect(overlap(b, other)).toBe(false);
+      });
+      expect(JSON.stringify(boxes)).not.toBe(before);
+      before = JSON.stringify(boxes);
+    }
+  });
+
+  it("hops to a spot no other button is on when there is one", () => {
+    const box = { x: 570, y: 340, ...size };
+    const other = { x: 700, y: 0, w: 580, h: 720 };
+    for (const r of [0, 0.3, 0.7, 0.999]) expect(overlap({ ...size, ...hop(center(box), box, screens[0]!, () => r, [other]) }, other)).toBe(false);
   });
 
   it("does not mind a mouse far away", () => {
