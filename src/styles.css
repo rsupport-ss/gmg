@@ -52,11 +52,13 @@ textarea {
    around the letters keep it readable over any part of the game. */
 .make-open {
   position: fixed;
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  /* make/flee.ts puts it, and the clones that look the same, at random spots. */
+  left: 0;
+  top: 0;
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
   padding: 10px 15px 10px 12px;
   border: 1px solid rgba(244, 241, 232, 0.45);
   border-radius: 999px;
@@ -94,6 +96,35 @@ textarea {
   position: absolute;
   left: 0;
   visibility: visible;
+}
+
+/* A clone that was tried already. Fingers go through it to the game. */
+.make-open.caught {
+  opacity: 0.4;
+  text-decoration: line-through;
+  pointer-events: none;
+}
+
+.make-dud {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 14px 22px;
+  border-radius: 14px;
+  background: var(--sun);
+  color: #1b1605;
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.make-dud:empty {
+  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

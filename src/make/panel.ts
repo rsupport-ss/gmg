@@ -9,6 +9,10 @@ import { MakeError, type MakeClient } from "./client";
 import { runFromMouse } from "./flee";
 
 const NICKNAME_KEY = "gmg.nickname";
+/** How many duds that look like the "게임 고치기" button run around with it. */
+const CLONES = 10;
+const DUD_TEXT = "꽝이에요~! 재도전하세요";
+const DUD_SHOWN = 2200;
 const POLL_OPEN = 8000;
 const POLL_CLOSED = 45_000;
 
@@ -93,9 +97,23 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
   const watching = new Set<string>();
 
   // ── fixed parts ────────────────────────────────────────────────────────────────────────────────
-  const badge = el("span", "make-badge");
-  const openButton = el("button", "make-open", [el("span", "make-open-icon", ["🦴"]), el("span", "", ["게임 고치기"]), badge]);
-  openButton.type = "button";
+  function makeOpenButton() {
+    const badge = el("span", "make-badge");
+    const button = el("button", "make-open", [el("span", "make-open-icon", ["🦴"]), el("span", "", ["게임 고치기"]), badge]);
+    button.type = "button";
+    return { button, badge };
+  }
+  const real = makeOpenButton();
+  const openButton = real.button;
+  // The clones trick the eye only: the Tab key and a screen reader go straight to the real button.
+  const clones = Array.from({ length: CLONES }, () => {
+    const clone = makeOpenButton();
+    clone.button.tabIndex = -1;
+    clone.button.setAttribute("aria-hidden", "true");
+    return clone;
+  });
+  const dud = el("div", "make-dud");
+  dud.setAttribute("role", "status");
 
   const banner = el("div", "make-banner");
   banner.hidden = true;
@@ -155,7 +173,9 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
   const scrim = el("div", "make-scrim", [sheet]);
   scrim.hidden = true;
 
-  root.append(openButton, banner, footer, scrim);
+  // The real button lies over the clones and the banner, so nothing ever covers it.
+  root.append(banner, footer, ...clones.map((c) => c.button), openButton, dud, scrim);
+  const herd = runFromMouse([openButton, ...clones.map((c) => c.button)], () => open);
 
   // ── drawing ────────────────────────────────────────────────────────────────────────────────────
   function card(r: PublicRequest, now: number): HTMLElement {
@@ -199,8 +219,11 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
 
   function draw() {
     const mineActive = state?.active.filter((r) => r.mine).length ?? 0;
-    badge.textContent = mineActive ? String(mineActive) : "";
-    badge.hidden = !mineActive;
+    for (const { badge } of [real, ...clones]) {
+      badge.textContent = mineActive ? String(mineActive) : "";
+      badge.hidden = !mineActive;
+    }
+    herd.settle();
 
     const made = state?.history.length ?? 0;
     footer.textContent = `빌드 ${BUILD_ID.slice(0, 7)}${state ? ` · 프롬프트 ${made}${made >= 40 ? "+" : ""}개로 만들어진 게임` : ""}`;
@@ -317,6 +340,10 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
     scrim.hidden = !open;
     openButton.setAttribute("aria-expanded", String(open));
     onToggle?.(open);
+    // A new round every time: all the clones are back, everything somewhere else.
+    for (const { button } of clones) button.classList.remove("caught");
+    dud.textContent = "";
+    herd.shuffle();
     if (open) {
       void refresh();
       if (state?.me.canSend) prompt.focus();
@@ -326,7 +353,18 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
   }
 
   openButton.addEventListener("click", () => toggle());
-  runFromMouse(openButton, () => open);
+  let dudTimer: number | undefined;
+  for (const { button } of clones) {
+    button.addEventListener("click", () => {
+      // A caught clone stays marked until the real button is found, so the search always ends.
+      button.classList.add("caught");
+      button.blur();
+      dud.textContent = DUD_TEXT;
+      window.clearTimeout(dudTimer);
+      dudTimer = window.setTimeout(() => (dud.textContent = ""), DUD_SHOWN);
+      herd.shuffle();
+    });
+  }
   closeButton.addEventListener("click", () => toggle(false));
   scrim.addEventListener("pointerdown", (e) => {
     if (e.target === scrim) toggle(false);
