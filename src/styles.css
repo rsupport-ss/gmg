@@ -66,12 +66,40 @@ textarea {
   font-size: 15px;
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.85);
   cursor: pointer;
+  /* It runs from the mouse (make/flee.ts). */
+  transition: transform 0.18s ease-out;
 }
 
 .make-open:hover,
-.make-open:focus-visible {
+.make-open:focus-visible,
+.make-open.tired {
   background: rgba(17, 19, 28, 0.6);
   color: var(--ink);
+}
+
+/* Out of breath: now it can be caught. The sweat takes the icon's place, so the button keeps its
+   width and does not stick out of the screen. */
+.make-open.tired {
+  border-color: var(--sun);
+  color: var(--sun);
+}
+
+.make-open.tired .make-open-icon {
+  position: relative;
+  visibility: hidden;
+}
+
+.make-open.tired .make-open-icon::after {
+  content: "💦";
+  position: absolute;
+  left: 0;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .make-open {
+    transition: none;
+  }
 }
 
 .make-open:focus-visible,
