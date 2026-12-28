@@ -50,7 +50,7 @@ export const WEAPONS: readonly Weapon[] = [
   { name: "용사의 검", attack: 10, price: 100 },
 ];
 
-/** Where the merchant stands: walking into it buys the next weapon. Clear of the texts on the field. */
+/** Where the merchant stands: walking into it buys the next weapon. Clear of the bars and buttons. */
 export const MERCHANT = { x: 190, y: 500 } as const;
 const MERCHANT_RADIUS = 20;
 
@@ -98,9 +98,8 @@ export interface Monster extends Vec {
   aim: Vec;
 }
 
-/** A number that floats up from a hit, or what was gained. */
+/** A mark that floats up from a hit, a wound or a gain. */
 export interface Floater extends Vec {
-  text: string;
   tone: "hit" | "pain" | "gain";
   life: number;
 }
@@ -160,8 +159,8 @@ export const maxHp = (level: number) => START_HP + HP_PER_LEVEL * (level - 1);
 export const xpForNext = (level: number) => 8 + level * 8;
 export const attackPower = (state: GameState) => 4 + state.rpg.level * 2 + WEAPONS[state.rpg.weapon]!.attack + (state.change >= 1 ? DINO_ATTACK : 0);
 
-function float(state: GameState, at: Vec, text: string, tone: Floater["tone"]): void {
-  state.rpg.floaters.push({ x: at.x, y: at.y, text, tone, life: 0.8 });
+function float(state: GameState, at: Vec, tone: Floater["tone"]): void {
+  state.rpg.floaters.push({ x: at.x, y: at.y, tone, life: 0.8 });
 }
 
 export function gainXp(state: GameState, amount: number): void {
@@ -250,7 +249,7 @@ function defeat(state: GameState, m: Monster, random: Random): void {
   r.defeated++;
   r.gold += stats.gold;
   state.score += stats.xp;
-  float(state, { x: m.x, y: m.y - 18 }, stats.gold > 0 ? `+${stats.xp} 경험치 +${stats.gold}G` : `+${stats.xp} 경험치`, "gain");
+  float(state, { x: m.x, y: m.y - 18 }, "gain");
   for (let i = 0; i < 10; i++) state.sparks.push({ x: m.x + (random() - 0.5) * stats.size, y: m.y + (random() - 0.5) * stats.size, life: 0.35 + random() * 0.3 });
   gainXp(state, stats.xp);
 }
@@ -296,7 +295,7 @@ export function adventure(state: GameState, world: { width: number; height: numb
         m.y += ((m.y - state.player.y) / dist) * push;
         m.hp -= power;
         m.hurt = 0.15;
-        float(state, { x: m.x, y: m.y - MONSTERS[m.kind].size / 2 }, `${power}`, "hit");
+        float(state, { x: m.x, y: m.y - MONSTERS[m.kind].size / 2 }, "hit");
       }
       const fallen = r.monsters.filter((m) => m.hp <= 0);
       r.monsters = r.monsters.filter((m) => m.hp > 0);
@@ -310,7 +309,7 @@ export function adventure(state: GameState, world: { width: number; height: numb
       const { attack } = MONSTERS[biter.kind];
       r.hp = Math.max(0, r.hp - attack);
       r.safe = SAFE_SECONDS;
-      float(state, { x: state.player.x, y: state.player.y - 30 }, `-${attack}`, "pain");
+      float(state, { x: state.player.x, y: state.player.y - 30 }, "pain");
       if (r.hp === 0) {
         state.dead = true;
         return false;
@@ -322,7 +321,7 @@ export function adventure(state: GameState, world: { width: number; height: numb
   if (next && r.gold >= next.price && touches(MERCHANT, MERCHANT_RADIUS)) {
     r.gold -= next.price;
     r.weapon++;
-    float(state, { x: MERCHANT.x, y: MERCHANT.y - 44 }, `${next.name} 구입!`, "gain");
+    float(state, { x: MERCHANT.x, y: MERCHANT.y - 44 }, "gain");
   }
 
   if (r.defeated < quest.goal) return false;

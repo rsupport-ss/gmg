@@ -7,13 +7,13 @@
 // those change the body, never the score. It first became a woman; a later player made it a dinosaur.
 // Another asked for a villain who scatters poop: eating one undoes a star's worth of the change and slows
 // the player for a while; the third one in a round is deadly. And another asked to get bigger and bigger
-// from the tenth star on, and another to catch and eat the villain itself. A cheesecake recipe a player
-// asked for is always on the screen (recipe.ts); it changes no rule. Then a player asked for the genre to
+// from the tenth star on, and another to catch and eat the villain itself. Then a player asked for the genre to
 // become an RPG (rpg.ts): a round is now an adventure that lasts until the hero dies or beats the demon
 // king, instead of being over at once. Stars, dinosaur, villain and poop live on in it. A player who wanted
 // to go home asked to have the game switched off: the hero can go home at any time, which ends the round
 // with the points made so far and turns the screen off. Another asked for a loading time of 100 seconds: the
-// game loads that long once, when it is opened. Everything else is meant to come from players.
+// game loads that long once, when it is opened. Another asked for robots and for no writing at all: the screen
+// tells everything in pictures (renderIcons.ts). Everything else is meant to come from players.
 
 import { adventure, createRpg, fadeRpg, gainXp, heal, STAR_HEAL, STAR_XP, VILLAIN_XP, type Rpg } from "./rpg";
 
@@ -44,7 +44,7 @@ export const VILLAIN_AWAY = 5;
 export const VILLAIN_STAY = 12;
 /** Stars of change the villain is worth when it is caught and eaten. */
 export const VILLAIN_WORTH = 3;
-/** Seconds the "ate the villain" message stays. */
+/** Seconds the joy of having eaten the villain lasts. */
 export const GULP_SECONDS = 2;
 /** Seconds between two throws. */
 const THROW_EVERY = 1.5;
@@ -266,7 +266,7 @@ function touchesPlayer(state: GameState, p: Vec, radius: number): boolean {
   return Math.hypot(dx, dy) <= radius + half;
 }
 
-/** A place in the middle of the field, clear of the texts at its edges and the restart button. */
+/** A place in the middle of the field, clear of the bars at its edges and the restart button. */
 const villainGoal = (random: Random): Vec => ({ x: 80 + random() * (WORLD.width - 160), y: 130 + random() * 300 });
 
 /** The villain comes, wanders about throwing poop, and walks off. Poop that is touched is eaten, and so is the villain. */

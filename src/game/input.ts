@@ -5,17 +5,13 @@
 
 import type { Input, Vec } from "./game";
 
+/** The title shows them on a keyboard (renderIcons.ts). */
 const KEYS: Record<string, Vec> = {
   Backquote: { x: -1, y: 0 },
   Digit0: { x: 1, y: 0 },
   Digit6: { x: 0, y: -1 },
   Semicolon: { x: 0, y: 1 },
 };
-/** The same keys in words, for the hints on the screen. */
-export const KEYS_HINT = "[ ` ] 왼쪽  [ 0 ] 오른쪽  [ 6 ] 위  [ ; ] 아래";
-/** The key that clicks, in words. */
-export const CLICK_HINT = "Scroll Lock";
-
 export interface InputSource {
   /** The input for this step. `action` is true once per press. */
   read(): Input;
