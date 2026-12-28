@@ -10,6 +10,7 @@ function written(state: GameState, width: number, height: number): string {
     get(target, key) {
       if (key === "measureText") return (s: string) => ({ width: s.length * 16 });
       if (key === "fillText") return (s: string) => words.push(s);
+      if (key === "createLinearGradient") return () => ({ addColorStop: () => {} });
       return key in target ? target[key] : () => {};
     },
   }) as unknown as CanvasRenderingContext2D;

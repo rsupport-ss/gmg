@@ -2,6 +2,7 @@
 
 import { playerHalfHeight, playerHalfWidth, WORLD, type GameState, type Vec } from "./game";
 import { roundRect, text } from "./render";
+import { drawMountain, type MountainColors } from "./renderMountain";
 import { ANNOUNCE_SECONDS, KING_WARN, maxHp, MERCHANT, MONSTERS, QUESTS, SWING_SECONDS, WEAPONS, xpForNext, type Monster } from "./rpg";
 
 const INK = "#f4f1e8";
@@ -10,33 +11,19 @@ const GOLD = "#ffd166";
 const RED = "#ff7b6b";
 const DARK = "#11131c";
 
-/** The ground and what grows on it, one for each quest. Dark, so the recipe on it stays readable. */
-const LANDS = [
-  { ground: "#18271f", mark: "#2f4b39" },
-  { ground: "#141f26", mark: "#28414a" },
-  { ground: "#292019", mark: "#4b3a2b" },
-  { ground: "#241725", mark: "#452a45" },
-] as const;
+/** The mountains, one part of them for each quest: a green foot, a forest at night, bare hills, the king's peak. */
+const LANDS: readonly MountainColors[] = [
+  { sky: "#14233a", glow: "#2b4654", moon: "#56697a", peak: "#2a3d4d", snow: "#435968", ridges: ["#21383a", "#1c3029"], pine: "#122219", ground: "#18271f", mark: "#2f4b39", rock: "#2b3835" },
+  { sky: "#0d1522", glow: "#1d3340", moon: "#5d7486", peak: "#1f303d", snow: "#334855", ridges: ["#1a2d35", "#16262c"], pine: "#0d181d", ground: "#141f26", mark: "#28414a", rock: "#23323a" },
+  { sky: "#2a1d22", glow: "#59402f", moon: "#7d6349", peak: "#443228", snow: "#5e4b3c", ridges: ["#3a2b21", "#30251c"], pine: "#1c1611", ground: "#292019", mark: "#4b3a2b", rock: "#3d3127" },
+  { sky: "#180d1c", glow: "#4a2036", moon: "#7c3446", peak: "#35203a", snow: "#4a324c", ridges: ["#301c33", "#2a192c"], pine: "#170e19", ground: "#241725", mark: "#452a45", rock: "#372439" },
+];
 
 const land = (state: GameState) => LANDS[Math.min(state.rpg.quest, LANDS.length - 1)]!;
 export const groundColor = (state: GameState): string => land(state).ground;
 
-/** Tufts of grass, in rows that are not quite straight. */
 export function drawLand(ctx: CanvasRenderingContext2D, state: GameState): void {
-  ctx.strokeStyle = land(state).mark;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (let i = 0; i < 13 * 8; i++) {
-    const x = 30 + (i % 13) * 75 + ((i * 37) % 29) - 14;
-    const y = 36 + Math.floor(i / 13) * 75 + ((i * 53) % 31) - 15;
-    ctx.moveTo(x - 5, y - 5);
-    ctx.lineTo(x - 2, y);
-    ctx.moveTo(x, y - 8);
-    ctx.lineTo(x, y);
-    ctx.moveTo(x + 5, y - 5);
-    ctx.lineTo(x + 2, y);
-  }
-  ctx.stroke();
+  drawMountain(ctx, land(state));
 }
 
 function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, full: number, color: string) {
