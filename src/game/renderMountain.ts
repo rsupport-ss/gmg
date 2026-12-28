@@ -3,7 +3,7 @@
 
 import { WORLD } from "./game";
 
-/** The colors of one place. Dark, so the recipe and the words on it stay readable. */
+/** The colors of one place. Dark, so what moves on it stands out. */
 export interface MountainColors {
   sky: string;
   /** The sky just above the peaks. */
