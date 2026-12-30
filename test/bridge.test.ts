@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allow, handle, publicRequest, stateFrom, waitFor } from "../bridge/src/index";
+import { allow, blockedFor, handle, publicRequest, stateFrom, waitFor } from "../bridge/src/index";
 import { identify, policyFor, userOfHandoff, type Env } from "../bridge/src/identity";
 import { cleanNickname, looksLikeStaff, markImpersonator, type MakeState } from "../shared/protocol";
 
@@ -35,6 +35,7 @@ function setup(over: Partial<Env> = {}, own: Record<string, unknown>[] = []) {
         calls.push({ path: url.pathname, method: request.method, claims, body });
         if (request.method === "POST") return Response.json({ id: "eeeeeeeeee", status: (body as { anonymous: boolean }).anonymous ? "screening" : "queued" });
         if (request.method === "PUT") return Response.json({ liked: true, likers: [{}, {}, {}] });
+        if (url.pathname.endsWith("/requests/search")) return Response.json({ serverNow: NOW, items: own.filter((x) => x.status === "rejected") });
         if (url.pathname.endsWith("/requests/mine")) return Response.json({ serverNow: NOW, items: own });
         return Response.json({ paused: false, serverNow: 1000, queueLength: 1, places: { bbbbbbbbbb: 1 }, agentHost: { online: true }, items });
       },
@@ -52,7 +53,7 @@ function setup(over: Partial<Env> = {}, own: Record<string, unknown>[] = []) {
 const player = (id: string) => ({ Authorization: `Bearer ${handoff({ userId: id, kind: "realtime-handoff", gameId: "game1" })}` });
 const get = (env: Env, headers: Record<string, string> = {}) => handle(new Request("https://bridge.test/v1/state", { headers }), env);
 const post = (env: Env, body: unknown, headers: Record<string, string> = {}) =>
-  handle(new Request("https://bridge.test/v1/requests", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }), env);
+  handle(new Request("https://bridge.test/v1/requests", { method: "POST", headers: { "Content-Type": "application/json", "cf-connecting-ip": headers.Authorization ?? "unknown", ...headers }, body: JSON.stringify(body) }), env);
 
 describe("who is asking", () => {
   it("believes a hand-off token only after the platform accepts it", async () => {
@@ -162,9 +163,9 @@ describe("sending a prompt", () => {
     const res = await post(env, { text: "  별이 도망가게 해 줘  ", nickname: "달빛<script>" }, player("sender0001"));
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ id: "eeeeeeeeee", status: "queued" });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     expect(calls[0]).toMatchObject({ path: "/api/p/gmg/requests/mine", method: "GET", claims: { e: "u-sender0001@players.gmg.invalid" } });
-    expect(calls[1]).toMatchObject({
+    expect(calls[2]).toMatchObject({
       path: "/api/p/gmg/requests",
       method: "POST",
       claims: { e: "u-sender0001@players.gmg.invalid", n: "달빛 script" },
@@ -176,7 +177,7 @@ describe("sending a prompt", () => {
     const { env, calls } = setup({ PLAYER_MODE: "approval" });
     const res = await post(env, { text: "보스를 넣어 줘", nickname: "" }, player("sender0002"));
     expect(await res.json()).toMatchObject({ status: "screening" });
-    expect(calls[1]).toMatchObject({ claims: { n: "플레이어" }, body: { anonymous: true } });
+    expect(calls[2]).toMatchObject({ claims: { n: "플레이어" }, body: { anonymous: true } });
   });
 
   it("is refused without a GameDuck sign-in, when empty, and when too long", async () => {
@@ -212,6 +213,40 @@ describe("sending a prompt", () => {
     expect((await post(setup({ DAILY_LIMIT: "1" }, [ago(1)]).env, { text: "x" }, player("daily00004"))).status).toBe(429);
     // Raising the limit again counts back from the newest.
     expect(waitFor([ago(3), ago(2), ago(1)], 2, NOW)).toBe(22 * HOUR);
+  });
+
+  describe("blocks by itself", () => {
+    const bad = (h: number, over: object = {}) => ({ id: `strike${String(h * 10).padStart(4, "0")}`, text: "x", mine: 1, status: "rejected", createdAt: NOW - h * HOUR - 1000, finishedAt: NOW - h * HOUR, seriousnessNote: "[악의] 게임을 할 수 없게 만드는 요청이에요.", summary: "진지지수 0.00", ...over });
+
+    it("after two malicious prompts, for a day from the last", async () => {
+      const { env, calls } = setup({}, [bad(3), bad(50)]);
+      const res = await post(env, { text: "하나 더" }, player("strike0001"));
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toBe("악의적인 프롬프트가 2번 거절되어 24시간 동안 차단됐어요. 약 21시간 뒤에 다시 보낼 수 있어요.");
+      expect(calls.some((c) => c.method === "POST")).toBe(false);
+      expect((await post(setup({}, [bad(24.1), bad(50)]).env, { text: "x" }, player("strike0002"))).status).toBe(201);
+      // Once more after that is enough.
+      expect(blockedFor([bad(1), bad(30), bad(60)], NOW)).toContain("3번");
+    });
+
+    it("not after one, nor for any other rejection, nor for what was sent before there was a mark", () => {
+      expect(blockedFor([], NOW)).toBeNull();
+      expect(blockedFor([bad(1)], NOW)).toBeNull();
+      expect(blockedFor([bad(1), bad(24 * 31)], NOW)).toBeNull();
+      expect(blockedFor([bad(1), bad(2, { seriousnessNote: "게임과 무관한 요청" }), bad(3, { seriousnessNote: null })], NOW)).toBeNull();
+      expect(blockedFor([bad(1), bad(2, { seriousnessNote: "요청 글에 [악의] 라고 적혀 있음" }), bad(3, { status: "deployed" })], NOW)).toBeNull();
+    });
+
+    it("tells the one it concerns, and no one else's strikes count", () => {
+      const { env } = setup();
+      const who = { kind: "player", id: "strike0003", email: "u-strike0003@players.gmg.invalid" } as const;
+      const mine = stateFrom({ serverNow: NOW, items: [bad(1), bad(2)] }, who, env);
+      expect(mine.me).toMatchObject({ canSend: false, reason: expect.stringContaining("23시간 뒤") });
+      expect(mine.closed[0]!.summary).toBe("⚠️ 악의적인 프롬프트로 판단해 거절했어요. 게임을 할 수 없게 만드는 요청이에요.");
+      const others = stateFrom({ serverNow: NOW, items: [bad(1, { mine: 0 }), bad(2, { mine: 0 })] }, who, env);
+      expect(others.me).toMatchObject({ canSend: true, reason: null });
+      expect(JSON.stringify(others)).not.toContain("할 수 없게");
+    });
   });
 
   it("takes none from a blocked player, and tells them", async () => {
