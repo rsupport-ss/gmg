@@ -43,9 +43,22 @@ const TITLE = `{
   document.querySelector("canvas").style.cssText += ";transform:scale(1.3);transform-origin:50% 60%;filter:brightness(1.3)";
   const over = document.createElement("div");
   over.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;text-align:center;font-family:Pretendard,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;" +
-    "background:linear-gradient(rgba(17,19,28,.88) 0,rgba(17,19,28,.7) 27%,transparent 42%,transparent 68%,rgba(17,19,28,.93) 79%,#11131c 86%)";
+    "background:linear-gradient(rgba(17,19,28,.88) 0,rgba(17,19,28,.72) 32%,transparent 45%,transparent 68%,rgba(17,19,28,.93) 79%,#11131c 86%)";
   const line = (text, css) => { const d = document.createElement("div"); d.textContent = text; d.style.cssText = "position:absolute;left:0;right:0;line-height:1;" + css; over.append(d); };
-  line("게임 만들기 게임", "top:158px;font-size:124px;font-weight:800;letter-spacing:-2px;color:#f4f1e8;text-shadow:0 4px 18px rgba(0,0,0,.7)");
+  // "게만게" big, what it is short for small beside each of its letters: 게(임) 만(들기) 게(임).
+  const title = document.createElement("div");
+  title.style.cssText = "position:absolute;left:0;right:0;top:128px;display:flex;justify-content:center;align-items:baseline;line-height:1;font-weight:800;color:#f4f1e8;text-shadow:0 4px 18px rgba(0,0,0,.7)";
+  for (const [big, small] of [["게", "임"], ["만", "들기"], ["게", "임"]]) {
+    const b = document.createElement("span");
+    b.textContent = big;
+    b.style.cssText = "font-size:216px";
+    const s = document.createElement("span");
+    s.textContent = small;
+    s.style.cssText = "font-size:62px;margin:0 26px 0 4px;color:#ffd166";
+    title.append(b, s);
+  }
+  title.lastChild.style.marginRight = "0";
+  over.append(title);
   line("프롬프트를 보내면 게임이 바뀝니다", "top:758px;font-size:46px;font-weight:700;color:#ffd166;text-shadow:0 2px 10px rgba(0,0,0,.8)");
   document.body.append(over);
 }`;
