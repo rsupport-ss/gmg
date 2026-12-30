@@ -11,9 +11,9 @@
 // become an RPG (rpg.ts): a round is now an adventure that lasts until the hero dies or beats the demon
 // king, instead of being over at once. Stars, dinosaur, villain and poop live on in it. A player who wanted
 // to go home asked to have the game switched off: the hero can go home at any time, which ends the round
-// with the points made so far and turns the screen off. Another asked for a loading time of 100 seconds: the
-// game loads that long once, when it is opened. Another asked for robots and for no writing at all: the screen
-// tells everything in pictures (renderIcons.ts). Everything else is meant to come from players.
+// with the points made so far and turns the screen off. A loading time of 100 seconds was
+// asked for too, and later cancelled by another prompt. Another asked for robots and for no writing at all: the
+// screen tells everything in pictures (renderIcons.ts). Everything else is meant to come from players.
 
 import { adventure, createRpg, fadeRpg, gainXp, heal, STAR_HEAL, STAR_XP, VILLAIN_XP, type Rpg } from "./rpg";
 
@@ -68,11 +68,8 @@ export const HOME_ASK_SECONDS = 2.5;
 /** Seconds the screen takes to go off. It can be switched on again after them. */
 export const HOME_OFF_SECONDS = 0.7;
 
-/** Seconds the game loads when it is opened, before the title. */
-export const LOADING_SECONDS = 100;
-
-/** "loading": the game was just opened. "off": the hero went home and the game is switched off, until it is switched on again. */
-export type Phase = "loading" | "ready" | "playing" | "over" | "off";
+/** "off": the hero went home and the game is switched off, until it is switched on again. */
+export type Phase = "ready" | "playing" | "over" | "off";
 
 export interface Vec {
   x: number;
@@ -192,9 +189,9 @@ function spawnStar(state: GameState, random: Random): Star {
   return { id: state.nextStarId++, x, y, age: 0 };
 }
 
-export function createGame(phase: "loading" | "ready" = "ready"): GameState {
+export function createGame(): GameState {
   return {
-    phase,
+    phase: "ready",
     player: { x: WORLD.width / 2, y: WORLD.height / 2 },
     facing: { x: 1, y: 0 },
     side: 1,
@@ -383,14 +380,6 @@ export function update(state: GameState, input: Input, dt: number, random: Rando
   state.sparks = state.sparks.filter((s) => s.life > 0);
   fadeRpg(state.rpg, dt);
 
-  if (state.phase === "loading") {
-    // Nothing skips it. A press at the very end does not start the round either: it was meant for the loading.
-    if (state.phaseTime >= LOADING_SECONDS) {
-      state.phase = "ready";
-      state.phaseTime = 0;
-    }
-    return { collected: 0, ended: false };
-  }
   if (state.phase === "off") {
     if (input.action && state.phaseTime > HOME_OFF_SECONDS) Object.assign(state, createGame());
     return { collected: 0, ended: false };
