@@ -15,7 +15,7 @@ function buildId(): string {
 export default defineConfig({
   // GameDuck serves a game under a sub-path, so every asset path must be relative.
   base: "./",
-  define: { __BUILD_ID__: JSON.stringify(buildId()) },
+  define: { __BUILD_ID__: JSON.stringify(buildId()), __BUILT_AT__: String(Date.now()) },
   build: { sourcemap: false, target: "es2022" },
   test: { environment: "node", include: ["test/**/*.test.ts"] },
 });

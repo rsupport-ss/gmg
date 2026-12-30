@@ -1,17 +1,21 @@
-// Keys and pointer → what the rules call Input. A player asked for the walking keys to be ` 0 ; 6
-// instead of the arrows and the mouse: each walks to the side of the keyboard it lies on. Another
-// asked for Scroll Lock instead of the left mouse button: the mouse only points, and Scroll Lock presses
-// what it points at. A finger still presses and leads the hero, as a phone has no such keys.
+// Keys and pointer → what the rules call Input. Touch works the same as a mouse: hold and the
+// hero walks to the finger. These basic controls are protected (test/guard/): a prompt may add
+// controls, but the arrows, WASD, the mouse and touch always keep working.
 
 import type { Input, Vec } from "./game";
 
 /** The title shows them on a keyboard (renderIcons.ts). */
 const KEYS: Record<string, Vec> = {
-  Backquote: { x: -1, y: 0 },
-  Digit0: { x: 1, y: 0 },
-  Digit6: { x: 0, y: -1 },
-  Semicolon: { x: 0, y: 1 },
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+  KeyA: { x: -1, y: 0 },
+  KeyD: { x: 1, y: 0 },
+  KeyW: { x: 0, y: -1 },
+  KeyS: { x: 0, y: 1 },
 };
+
 export interface InputSource {
   /** The input for this step. `action` is true once per press. */
   read(): Input;
@@ -27,8 +31,6 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
   let action = false;
   let press: Vec | null = null;
   let home = false;
-  /** Where the mouse is on the page, or null while it is not over the game. */
-  let mouse: { x: number; y: number } | null = null;
 
   const on = (e: Event, selector: string) => e.target instanceof HTMLElement && e.target.closest(selector) !== null;
   const typing = (e: Event) => on(e, "input, textarea, [contenteditable]");
@@ -36,15 +38,9 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
   window.addEventListener("keydown", (e) => {
     if (!enabled() || typing(e)) return;
     if (e.code in KEYS) {
-      // With these it is the browser's own shortcut, such as Ctrl+0 for the zoom.
+      // With these it is the browser's own shortcut, such as Ctrl+S.
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       held.add(e.code);
-      e.preventDefault();
-    } else if (e.code === "ScrollLock" || e.key === "ScrollLock") {
-      if (e.repeat) return;
-      // Without a mouse over the game it is a plain press, like the space bar.
-      action = true;
-      press = mouse && toWorld(mouse.x, mouse.y);
       e.preventDefault();
     } else if ((e.code === "Space" || e.code === "Enter") && !e.repeat && !on(e, "button")) {
       // On a focused button these press the button. Walking keys mean nothing there, so they still walk:
@@ -61,21 +57,16 @@ export function createInput(canvas: HTMLCanvasElement, toWorld: (clientX: number
   window.addEventListener("blur", () => reset());
 
   canvas.addEventListener("pointerdown", (e) => {
-    // A mouse click does nothing in the game but give it the keyboard.
-    if (!enabled() || e.pointerType === "mouse") return;
+    if (!enabled()) return;
     pointerId = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
-    press = toWorld(e.clientX, e.clientY);
-    target = press;
+    target = toWorld(e.clientX, e.clientY);
     action = true;
+    press = target;
     e.preventDefault();
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "mouse") mouse = { x: e.clientX, y: e.clientY };
-    else if (e.pointerId === pointerId) target = toWorld(e.clientX, e.clientY);
-  });
-  canvas.addEventListener("pointerleave", (e) => {
-    if (e.pointerType === "mouse") mouse = null;
+    if (e.pointerId === pointerId) target = toWorld(e.clientX, e.clientY);
   });
   const release = (e: PointerEvent) => {
     if (e.pointerId !== pointerId) return;

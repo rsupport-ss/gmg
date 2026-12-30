@@ -1,7 +1,8 @@
 // The one way this game is deployed to GameDuck (npm run deploy). Workers and people both go through here.
 //
 //   1. guard   the tree is clean and HEAD is exactly origin/main's tip, so a deploy never carries less
-//              than what was pushed (dogfooding DESIGN.md §5 "배포 입구 검사")
+//              than what was pushed (dogfooding DESIGN.md §5 "배포 입구 검사"), and no player's prompt
+//              changed a protected file (scripts/guard.mjs)
 //   2. build   with the commit as the build id
 //   3. upload  gameduck deploy (GAMEDUCK_TOKEN or GAMEDUCK_TOKEN_GMG, or the device token of `gameduck login`)
 //   4. prints  "Version ID: <commit>", which the dogfooding kit records for the deployed request
@@ -46,6 +47,7 @@ const run = (command, env = {}) => {
   const result = spawnSync(command, { cwd: root, shell: true, stdio: "inherit", env: { ...process.env, ...env } });
   if (result.status !== 0) stop(`failed: ${command}`);
 };
+run("node scripts/guard.mjs");
 run("npm run typecheck");
 run("npm test");
 run("npm run build", { GMG_BUILD_ID: commit });

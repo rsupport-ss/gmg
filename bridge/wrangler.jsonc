@@ -22,6 +22,8 @@
     "PLAYER_MODE": "direct",
     // Players who are not signed in: "off" | "approval".
     "GUEST_MODE": "off",
+    // Prompts one person may send in 24 hours (1–20).
+    "DAILY_LIMIT": "3",
     // Operators' dashboard: Google sign-in through this Firebase project (its web config is public by design).
     "FIREBASE_PROJECT_ID": "vamosr-98f95",
     "FIREBASE_API_KEY": "AIzaSyDvrQRXF5hHYN8bRzjlWaFMd57TR1WlEy8",
@@ -29,5 +31,7 @@
     // Whose Google accounts may open the dashboard. Each must also be one of the project's domains on dogfooding.
     "DASHBOARD_DOMAINS": "rsupport.com"
   }
-  // Secret (wrangler secret put ONDEMENDEV_SECRET -c bridge/wrangler.jsonc): the key `admin.mjs project add gmg …` prints once.
+  // Secrets (wrangler secret put <NAME> -c bridge/wrangler.jsonc):
+  //   ONDEMENDEV_SECRET  the key `admin.mjs project add gmg …` prints once.
+  //   BLOCKED_PLAYERS    optional: GameDuck user ids that may not send prompts, comma-separated. Setting it replaces the whole list.
 }
