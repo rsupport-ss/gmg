@@ -34,7 +34,6 @@ describe("a screen without writing", () => {
     rpg: { ...playing.rpg, levelUp: 1, gold: 60, floaters: (["hit", "pain", "gain"] as const).map((tone) => ({ x: 100, y: 200, tone, life: 0.5 })) },
   };
   const states: Record<string, GameState> = {
-    loading: createGame("loading"),
     title: createGame(),
     playing,
     busy,

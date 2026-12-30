@@ -4,7 +4,6 @@
 import { DEADLY_POOPS, playerHalfHeight, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, STAR_RADIUS, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 import { drawHomeButton, drawOff } from "./renderHome";
 import { again, arrow, at, crown, DARK, GOLD, GREEN, heart, keyboard, KEYBOARD_HEIGHT, KEYBOARD_WIDTH, pips, RED, tap, trophy } from "./renderIcons";
-import { drawLoading } from "./renderLoading";
 import { antenna, HEAD_FORWARD, part, player, rivets, visor } from "./renderRobot";
 import { bar, drawActors, drawFloaters, drawLand, drawLevel, drawStatus, drawSword, groundColor, monsterIcon } from "./renderRpg";
 import { QUESTS } from "./rpg";
@@ -250,13 +249,6 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
 
   if (state.phase === "off") {
     drawOff(ctx, state, extras.clock);
-    ctx.restore();
-    ctx.restore();
-    return;
-  }
-
-  if (state.phase === "loading") {
-    drawLoading(ctx, state, extras.clock, (x, y) => player(ctx, x, y, { x: 1, y: 0 }, 1, 0, 2, 0, extras.clock));
     ctx.restore();
     ctx.restore();
     return;
