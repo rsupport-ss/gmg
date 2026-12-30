@@ -90,6 +90,7 @@ export function publicRequest(r: Record<string, unknown>, places: Record<string,
   if (!id || !STATUSES.includes(status)) return null;
   // A name is always sent with a prompt; if one is missing the service falls back to the address, which stays here.
   const name = typeof r.author === "string" && r.author && !r.author.includes("@") ? r.author : "플레이어";
+  const strike = r.mine ? strikeNote(r) : null;
   const operator = typeof r.authorEmail === "string" && playerDomain !== "" && !r.authorEmail.toLowerCase().endsWith(`@${playerDomain.toLowerCase()}`);
   const author = operator ? name : markImpersonator(name);
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -99,7 +100,7 @@ export function publicRequest(r: Record<string, unknown>, places: Record<string,
     author,
     status,
     progress: status === "running" ? short(r.progress, 200) : null,
-    summary: short(r.summary, 400),
+    summary: strike === null ? short(r.summary, 400) : short(`⚠️ 악의적인 프롬프트로 판단해 거절했어요. ${strike}`, 400),
     createdAt: num(r.createdAt) ?? 0,
     deployedAt: num(r.deployedAt),
     deployVersion: typeof r.deployVersion === "string" ? r.deployVersion : null,
@@ -113,14 +114,16 @@ export function publicRequest(r: Record<string, unknown>, places: Record<string,
 export function stateFrom(up: Upstream, who: Who, env: Env): MakeState {
   const items = (up.items ?? []).map((r) => publicRequest(r, up.places ?? {}, env.PLAYER_DOMAIN)).filter((r): r is PublicRequest => r !== null);
   const history = items.filter((r) => r.status === "deployed").sort((a, b) => (b.deployedAt ?? 0) - (a.deployedAt ?? 0));
+  const now = up.serverNow ?? Date.now();
   const policy = policyFor(who, env);
+  const reason = policy.canSend ? blockedFor((up.items ?? []).filter((r) => r.mine), now) : null;
   return {
-    serverNow: up.serverNow ?? Date.now(),
+    serverNow: now,
     paused: Boolean(up.paused),
     agentOnline: Boolean(up.agentHost?.online),
     queueLength: up.queueLength ?? 0,
     latestVersion: history.find((r) => r.deployVersion)?.deployVersion ?? null,
-    me: { kind: who.kind, ...policy },
+    me: { kind: who.kind, ...policy, ...(reason ? { canSend: false, reason } : {}) },
     // Prompts still being scored or approved are shown to their sender only (the service sends no others).
     active: items.filter((r) => r.status === "queued" || r.status === "running" || ((r.status === "screening" || r.status === "approval") && r.mine)),
     history: history.slice(0, 40),
@@ -158,6 +161,34 @@ export function waitFor(mine: { status?: unknown; createdAt?: unknown }[], limit
     .map((r) => r.createdAt as number)
     .sort((a, b) => b - a);
   return times.length < limit ? 0 : times[limit - 1]! + DAY - now;
+}
+
+/**
+ * A worker that turns a prompt down as malicious starts its note with this (ondemendev.json "notes").
+ * Prompts rejected for any other reason (off topic, unclear) do not count, nor do those from before the mark.
+ */
+const STRIKE = /^\s*\[악의\]\s*/;
+const STRIKES = 2;
+const STRIKES_KEPT = 30 * DAY;
+
+/** What the worker wrote about a prompt it rejected as malicious, or null for any other. */
+function strikeNote(r: Record<string, unknown>): string | null {
+  const note = r.status === "rejected" && typeof r.seriousnessNote === "string" ? r.seriousnessNote : "";
+  return STRIKE.test(note) ? note.replace(STRIKE, "").trim() : null;
+}
+
+/**
+ * Why this person may not send now, or null. Two malicious prompts within 30 days block them for a day
+ * from the last one, and so does each one more.
+ */
+export function blockedFor(mine: Record<string, unknown>[], now: number): string | null {
+  const strikes = mine
+    .filter((r) => strikeNote(r) !== null)
+    .map((r) => Number(r.finishedAt ?? r.createdAt))
+    .filter((t) => now - t < STRIKES_KEPT);
+  const left = Math.max(...strikes) + DAY - now;
+  if (strikes.length < STRIKES || left <= 0) return null;
+  return `악의적인 프롬프트가 ${strikes.length}번 거절되어 24시간 동안 차단됐어요. 약 ${Math.ceil(left / HOUR)}시간 뒤에 다시 보낼 수 있어요.`;
 }
 
 const dailyLimit = (env: Env): number => {
@@ -204,13 +235,21 @@ async function postRequest(request: Request, env: Env, who: Who): Promise<Respon
   if (!allow(`who:${who.email}`, perPerson) || !allow(`ip:${ip}`, 20)) return fail(429, "프롬프트를 너무 자주 보냈어요. 조금 뒤에 다시 해 주세요.");
 
   const limit = dailyLimit(env);
-  const own = await ondemandApi(serviceOf(env), linkFor(env, who.email, nameFor(who, body?.nickname)), "requests/mine?limit=20");
+  const link = linkFor(env, who.email, nameFor(who, body?.nickname));
+  const [own, rejected] = await Promise.all([
+    ondemandApi(serviceOf(env), link, "requests/mine?limit=20"),
+    ondemandApi(serviceOf(env), link, "requests/search?status=rejected"),
+  ]);
   if (!own.ok) return upstreamError(own);
+  if (!rejected.ok) return upstreamError(rejected);
+  const turnedDown = (await rejected.json()) as Upstream;
+  const blocked = blockedFor((turnedDown.items ?? []).filter((r) => r.mine), turnedDown.serverNow ?? Date.now());
+  if (blocked) return fail(403, blocked);
   const { items, serverNow } = (await own.json()) as { items?: Record<string, unknown>[]; serverNow?: number };
   const wait = waitFor(items ?? [], limit, serverNow ?? Date.now());
   if (wait > 0) return fail(429, `프롬프트는 24시간에 ${limit}개까지 보낼 수 있어요. 약 ${Math.ceil(wait / HOUR)}시간 뒤에 다시 보내 주세요.`);
 
-  const res = await ondemandApi(serviceOf(env), linkFor(env, who.email, nameFor(who, body?.nickname)), "requests", {
+  const res = await ondemandApi(serviceOf(env), link, "requests", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, anonymous: policy.needsApproval }),

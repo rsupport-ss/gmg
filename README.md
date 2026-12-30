@@ -51,11 +51,13 @@ npm run deploy       # GameDuck 배포 (아래 "처음 붙이기"를 마친 뒤)
 
 | 단계 | 하는 일 |
 |---|---|
-| 보낼 때(브리지) | 하루 한도, 차단 목록, 사칭 표시 |
+| 보낼 때(브리지) | 하루 한도, 자동 차단, 차단 목록, 사칭 표시 |
 | 만들 때(워커) | `ondemendev.json`의 `forbidden`·`notes`: 조작·버튼을 망가뜨리거나 게임을 못 하게 하는 요청은 거절 |
 | 머지 전·배포 전 | `test/guard/` 보호 테스트(기본 조작, 고치기 버튼, 시작하자마자 끝나지 않음)와 `scripts/guard.mjs`(플레이어 요청이 보호 파일을 고쳤으면 멈춤) |
 
-- **사람 차단**: 커밋 작성자의 `u-<사용자 id>@players.gmg.invalid`에서 id를 찾아 `npx wrangler secret put BLOCKED_PLAYERS -c bridge/wrangler.jsonc`에 쉼표로 이어 넣는다. 바로 적용되고, 넣을 때마다 목록 전체가 바뀐다. 풀려면 뺀 목록을 다시 넣거나 `secret delete`.
+- **자동 차단**: 워커가 악의적이라고 거절하면서 근거 첫머리에 `[악의]`를 붙인 요청이 30일 안에 2번이면, 마지막 거절부터 24시간 동안 보낼 수 없다. 그 뒤로는 1번마다 다시 24시간. 다른 이유의 거절은 세지 않는다. 기록은 개밥먹기에 있는 것을 그때그때 읽으므로 따로 풀 것이 없다.
+- **규칙을 사람이 바꿨을 때**: 쉬고 있는 워커 폴더(`<저장소>-od-<n>`)는 옛 `ondemendev.json`을 먼저 읽는다. 푸시한 뒤 각 폴더에서 `git switch --detach origin/main`과 `npm ci`를 한다.
+- **사람이 직접 차단**: 커밋 작성자의 `u-<사용자 id>@players.gmg.invalid`에서 id를 찾아 `npx wrangler secret put BLOCKED_PLAYERS -c bridge/wrangler.jsonc`에 쉼표로 이어 넣는다. 바로 적용되고, 넣을 때마다 목록 전체가 바뀐다. 풀려면 뺀 목록을 다시 넣거나 `secret delete`.
 - **되돌리기**: 대시보드의 되돌리기로 요청을 보낸다.
 - 보호 파일은 사람이 직접 고친다. 배포가 `guard`에서 멈추면 그 파일을 사람이 되돌려 커밋하면 풀린다.
 
