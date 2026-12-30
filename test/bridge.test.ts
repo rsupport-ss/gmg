@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { allow, handle, publicRequest, stateFrom } from "../bridge/src/index";
+import { allow, handle, publicRequest, stateFrom, waitFor } from "../bridge/src/index";
 import { identify, policyFor, userOfHandoff, type Env } from "../bridge/src/identity";
-import { cleanNickname, type MakeState } from "../shared/protocol";
+import { cleanNickname, looksLikeStaff, markImpersonator, type MakeState } from "../shared/protocol";
 
 const b64url = (s: string) => Buffer.from(s).toString("base64url");
 /** A token shaped like GameDuck's hand-off token (the signature is not ours to check). */
 const handoff = (claims: Record<string, unknown>) => `${b64url('{"alg":"HS256"}')}.${b64url(JSON.stringify(claims))}.${b64url("signature-bytes")}`;
+
+const NOW = 1_800_000_000_000;
+const HOUR = 3_600_000;
 
 interface Call {
   path: string;
@@ -14,7 +17,7 @@ interface Call {
   body: unknown;
 }
 
-function setup(over: Partial<Env> = {}) {
+function setup(over: Partial<Env> = {}, own: Record<string, unknown>[] = []) {
   const calls: Call[] = [];
   const items: Record<string, unknown>[] = [
     { id: "aaaaaaaaaa", text: "별을 더 많이", status: "deployed", author: "하늘", mine: 0, createdAt: 1, deployedAt: 20, deployVersion: "c".repeat(40), likers: [{}, {}], liked: 1, summary: "별이 5개에서 8개로 늘었어요." },
@@ -32,6 +35,7 @@ function setup(over: Partial<Env> = {}) {
         calls.push({ path: url.pathname, method: request.method, claims, body });
         if (request.method === "POST") return Response.json({ id: "eeeeeeeeee", status: (body as { anonymous: boolean }).anonymous ? "screening" : "queued" });
         if (request.method === "PUT") return Response.json({ liked: true, likers: [{}, {}, {}] });
+        if (url.pathname.endsWith("/requests/mine")) return Response.json({ serverNow: NOW, items: own });
         return Response.json({ paused: false, serverNow: 1000, queueLength: 1, places: { bbbbbbbbbb: 1 }, agentHost: { online: true }, items });
       },
     },
@@ -100,6 +104,28 @@ describe("what players see", () => {
     expect(cleanNickname("  <b>별@줍는\n사람</b>  ")).toBe("b 별 줍는 사람 /b");
   });
 
+  it.each(["admin", "Admin", "ADMIN_01", "a d m i n", "adm1n", "аdmin", "ａｄｍｉｎ", "operator", "GM", "GM하늘", "gmg", "mod", "dev", "운영자", "운.영.자", "진짜운영자", "게임 관리자", "개발자", "관계자", "공식", "GameDuck팀"])(
+    "marks %s as an impersonator, once",
+    (name) => {
+      expect(markImpersonator(name)).toBe(`${name} (사칭)`);
+      expect(markImpersonator(markImpersonator(name))).toBe(`${name} (사칭)`);
+    },
+  );
+
+  it.each(["", "금송슥", "GyuBro", "버터송", "플레이어", "손님", "tester", "badminton", "cooperator", "modern", "devil", "sigma", "수학공식", "영자", "운영이", "익명", "Kim"])("leaves %s alone", (name) => {
+    expect(looksLikeStaff(name)).toBe(false);
+  });
+
+  it("marks players' names, sent and already stored, but not the operators'", async () => {
+    const r = (authorEmail: string | null) => publicRequest({ id: "bbbbbbbbbb", text: "x", status: "queued", author: "admin", authorEmail }, {}, "players.gmg.invalid")?.author;
+    expect(r("u-1@players.gmg.invalid")).toBe("admin (사칭)");
+    expect(r(null)).toBe("admin (사칭)");
+    expect(r("boss@corp.example")).toBe("admin");
+    const { env, calls } = setup();
+    await post(env, { text: "보스를 넣어 줘", nickname: "운영자" }, player("sender0009"));
+    expect(calls.at(-1)!.claims.n).toBe("운영자 (사칭)");
+  });
+
   it("sorts requests into being made, history and my closed ones", async () => {
     const { env, calls } = setup();
     const res = await get(env, player("user000001"));
@@ -136,7 +162,9 @@ describe("sending a prompt", () => {
     const res = await post(env, { text: "  별이 도망가게 해 줘  ", nickname: "달빛<script>" }, player("sender0001"));
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ id: "eeeeeeeeee", status: "queued" });
-    expect(calls[0]).toMatchObject({
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ path: "/api/p/gmg/requests/mine", method: "GET", claims: { e: "u-sender0001@players.gmg.invalid" } });
+    expect(calls[1]).toMatchObject({
       path: "/api/p/gmg/requests",
       method: "POST",
       claims: { e: "u-sender0001@players.gmg.invalid", n: "달빛 script" },
@@ -148,7 +176,7 @@ describe("sending a prompt", () => {
     const { env, calls } = setup({ PLAYER_MODE: "approval" });
     const res = await post(env, { text: "보스를 넣어 줘", nickname: "" }, player("sender0002"));
     expect(await res.json()).toMatchObject({ status: "screening" });
-    expect(calls[0]).toMatchObject({ claims: { n: "플레이어" }, body: { anonymous: true } });
+    expect(calls[1]).toMatchObject({ claims: { n: "플레이어" }, body: { anonymous: true } });
   });
 
   it("is refused without a GameDuck sign-in, when empty, and when too long", async () => {
@@ -169,6 +197,32 @@ describe("sending a prompt", () => {
     expect(allow("unit:a", 2, 0) && allow("unit:a", 2, 1)).toBe(true);
     expect(allow("unit:a", 2, 2)).toBe(false);
     expect(allow("unit:a", 2, 3_600_001)).toBe(true);
+  });
+
+  it("takes three a day from one person, by the service's record", async () => {
+    const ago = (h: number, status = "deployed") => ({ status, createdAt: NOW - h * HOUR });
+    const three = setup({}, [ago(1), ago(5, "rejected"), ago(20.5)]);
+    const res = await post(three.env, { text: "하나 더" }, player("daily00001"));
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { error: string }).error).toContain("24시간에 3개까지 보낼 수 있어요. 약 4시간 뒤");
+    expect(three.calls.some((c) => c.method === "POST")).toBe(false);
+
+    expect((await post(setup({}, [ago(1), ago(5), ago(25)]).env, { text: "x" }, player("daily00002"))).status).toBe(201);
+    expect((await post(setup({}, [ago(1), ago(5), ago(6, "canceled")]).env, { text: "x" }, player("daily00003"))).status).toBe(201);
+    expect((await post(setup({ DAILY_LIMIT: "1" }, [ago(1)]).env, { text: "x" }, player("daily00004"))).status).toBe(429);
+    // Raising the limit again counts back from the newest.
+    expect(waitFor([ago(3), ago(2), ago(1)], 2, NOW)).toBe(22 * HOUR);
+  });
+
+  it("takes none from a blocked player, and tells them", async () => {
+    const { env, calls } = setup({ BLOCKED_PLAYERS: "someone01, u-BadGuy0001@players.gmg.invalid" });
+    expect((await post(env, { text: "망쳐 줘" }, player("badguy0001"))).status).toBe(403);
+    expect((await post(env, { text: "망쳐 줘" }, player("SomeOne01"))).status).toBe(403);
+    expect(calls).toHaveLength(0);
+    const s = (await (await get(env, player("badguy0001"))).json()) as MakeState;
+    expect(s.me).toMatchObject({ canSend: false });
+    expect(s.me.reason).toContain("막았어요");
+    expect((await post(env, { text: "별 더" }, player("badguy00012"))).status).toBe(201);
   });
 
   it("passes the service's own refusal on in its words", async () => {

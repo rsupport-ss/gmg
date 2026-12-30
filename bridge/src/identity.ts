@@ -2,7 +2,7 @@
 // trust: a signed-in GameDuck player proves it with the platform's hand-off token, which this
 // server shows to the platform before believing the user id inside it.
 
-import { cleanNickname } from "../../shared/protocol";
+import { cleanNickname, markImpersonator } from "../../shared/protocol";
 
 export interface Env {
   /** Service binding to the dogfooding Worker (it sits behind Cloudflare Access, so no public URL works). */
@@ -22,6 +22,10 @@ export interface Env {
   PLAYER_MODE?: string;
   /** Players who are not signed in: "off" | "approval". Their id is only a value kept in the browser. */
   GUEST_MODE?: string;
+  /** Prompts one person may send in 24 hours. Not set: 3. */
+  DAILY_LIMIT?: string;
+  /** Players who may not send prompts: GameDuck user ids (or their u-…@… addresses), separated by commas or spaces. A secret, so the public repository names no one. */
+  BLOCKED_PLAYERS?: string;
   /** The operators' dashboard (dashboard.ts): the Firebase project people sign in to with Google. */
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_API_KEY?: string;
@@ -120,7 +124,18 @@ export interface Policy {
   reason: string | null;
 }
 
+/** Blocked by the operator (BLOCKED_PLAYERS). Addresses are lower case, so ids are compared so too. */
+export function isBlocked(who: Who, env: Env): boolean {
+  if (!who.id) return false;
+  const id = who.id.toLowerCase();
+  return (env.BLOCKED_PLAYERS ?? "")
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .some((entry) => entry !== "" && entry.replace(/^u-/, "").replace(/@.*$/, "") === id);
+}
+
 export function policyFor(who: Who, env: Env): Policy {
+  if (isBlocked(who, env)) return { canSend: false, needsApproval: false, reason: "운영자가 이 계정의 프롬프트를 막았어요." };
   if (who.kind === "player") {
     const mode = env.PLAYER_MODE ?? "direct";
     if (mode === "off") return { canSend: false, needsApproval: false, reason: "지금은 프롬프트를 받지 않아요." };
@@ -134,5 +149,5 @@ export function policyFor(who: Who, env: Env): Policy {
 
 /** The name a person goes by in the project. Always set, so their made-up address is never shown instead. */
 export function nameFor(who: Who, nickname: unknown): string {
-  return cleanNickname(nickname) || (who.kind === "player" ? "플레이어" : "손님");
+  return markImpersonator(cleanNickname(nickname)) || (who.kind === "player" ? "플레이어" : "손님");
 }

@@ -11,6 +11,7 @@
 
 import {
   cleanPrompt,
+  markImpersonator,
   MAX_PROMPT_LENGTH,
   type MakeState,
   type PublicRequest,
@@ -82,12 +83,15 @@ const short = (v: unknown, max: number): string | null => {
   return chars.length > max ? `${chars.slice(0, max).join("")}…` : chars.join("");
 };
 
-export function publicRequest(r: Record<string, unknown>, places: Record<string, number>): PublicRequest | null {
+/** `playerDomain`: the domain of players' made-up addresses. A sender with another address signed in to the dashboard, so their name is their own. */
+export function publicRequest(r: Record<string, unknown>, places: Record<string, number>, playerDomain = ""): PublicRequest | null {
   const status = String(r.status) as RequestStatus;
   const id = String(r.id ?? "");
   if (!id || !STATUSES.includes(status)) return null;
   // A name is always sent with a prompt; if one is missing the service falls back to the address, which stays here.
-  const author = typeof r.author === "string" && r.author && !r.author.includes("@") ? r.author : "플레이어";
+  const name = typeof r.author === "string" && r.author && !r.author.includes("@") ? r.author : "플레이어";
+  const operator = typeof r.authorEmail === "string" && playerDomain !== "" && !r.authorEmail.toLowerCase().endsWith(`@${playerDomain.toLowerCase()}`);
+  const author = operator ? name : markImpersonator(name);
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   return {
     id,
@@ -107,7 +111,7 @@ export function publicRequest(r: Record<string, unknown>, places: Record<string,
 }
 
 export function stateFrom(up: Upstream, who: Who, env: Env): MakeState {
-  const items = (up.items ?? []).map((r) => publicRequest(r, up.places ?? {})).filter((r): r is PublicRequest => r !== null);
+  const items = (up.items ?? []).map((r) => publicRequest(r, up.places ?? {}, env.PLAYER_DOMAIN)).filter((r): r is PublicRequest => r !== null);
   const history = items.filter((r) => r.status === "deployed").sort((a, b) => (b.deployedAt ?? 0) - (a.deployedAt ?? 0));
   const policy = policyFor(who, env);
   return {
@@ -141,6 +145,26 @@ export function allow(key: string, max: number, now = Date.now()): boolean {
   if (sends.size > 10_000) sends.clear();
   return true;
 }
+
+const DAY = 24 * HOUR;
+
+/**
+ * How long until this person may send again, in ms (0: now), by the service's own record of what they
+ * sent: unlike `sends` it is the same for every isolate. A canceled prompt does not count.
+ */
+export function waitFor(mine: { status?: unknown; createdAt?: unknown }[], limit: number, now: number): number {
+  const times = mine
+    .filter((r) => r.status !== "canceled" && typeof r.createdAt === "number" && now - r.createdAt < DAY)
+    .map((r) => r.createdAt as number)
+    .sort((a, b) => b - a);
+  return times.length < limit ? 0 : times[limit - 1]! + DAY - now;
+}
+
+const dailyLimit = (env: Env): number => {
+  const n = Math.trunc(Number(env.DAILY_LIMIT));
+  // The service lists a person's latest 20.
+  return n >= 1 ? Math.min(n, 20) : 3;
+};
 
 /** The public view, kept a few seconds for askers with no identity of their own. */
 let shared: { at: number; body: Upstream } | null = null;
@@ -178,6 +202,13 @@ async function postRequest(request: Request, env: Env, who: Who): Promise<Respon
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
   const perPerson = who.kind === "player" ? 10 : 3;
   if (!allow(`who:${who.email}`, perPerson) || !allow(`ip:${ip}`, 20)) return fail(429, "프롬프트를 너무 자주 보냈어요. 조금 뒤에 다시 해 주세요.");
+
+  const limit = dailyLimit(env);
+  const own = await ondemandApi(serviceOf(env), linkFor(env, who.email, nameFor(who, body?.nickname)), "requests/mine?limit=20");
+  if (!own.ok) return upstreamError(own);
+  const { items, serverNow } = (await own.json()) as { items?: Record<string, unknown>[]; serverNow?: number };
+  const wait = waitFor(items ?? [], limit, serverNow ?? Date.now());
+  if (wait > 0) return fail(429, `프롬프트는 24시간에 ${limit}개까지 보낼 수 있어요. 약 ${Math.ceil(wait / HOUR)}시간 뒤에 다시 보내 주세요.`);
 
   const res = await ondemandApi(serviceOf(env), linkFor(env, who.email, nameFor(who, body?.nickname)), "requests", {
     method: "POST",

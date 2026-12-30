@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p bridge",
     "test": "vitest run",
+    "guard": "node scripts/guard.mjs",
     "deploy": "node scripts/deploy.mjs",
     "bridge:dev": "wrangler dev -c bridge/wrangler.jsonc",
     "bridge:deploy": "wrangler deploy -c bridge/wrangler.jsonc"
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",
     "@gameduckhq/cli": "0.3.0",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.7.0",
     "vite": "^6.4.6",
     "vitest": "^4.1.4",

@@ -193,8 +193,9 @@ export const KEYBOARD_WIDTH = 18.25;
 export const KEYBOARD_HEIGHT = 6.3;
 
 /**
- * A keyboard with the game's keys lit (input.ts): ` 0 6 ; walk, Scroll Lock and the space bar press,
- * H goes home. Its left top corner is (x, y), a key is `unit` wide.
+ * A keyboard with the game's keys lit (input.ts): WASD and the arrows walk, the space bar presses,
+ * H goes home. A mouse lies to its right, its left button lit. The keyboard's left top corner is
+ * (x, y), a key is `unit` wide.
  */
 export function keyboard(ctx: Ctx, x: number, y: number, unit: number, home: boolean) {
   const key = (kx: number, ky: number, w: number, color: string) => {
@@ -204,19 +205,33 @@ export function keyboard(ctx: Ctx, x: number, y: number, unit: number, home: boo
   };
   for (const [kx, ky, count, w] of KEY_ROWS) for (let i = 0; i < count; i++) key(kx + i * w, ky, w, "rgba(154, 160, 184, 0.28)");
   const mid = (k: number, w = 1) => (k + (w - 0.12) / 2) * unit;
-  for (const [kx, ky, turn] of [[0, 1.3, Math.PI], [6, 1.3, -Math.PI / 2], [10, 1.3, 0], [10.75, 3.3, Math.PI / 2]] as const) {
+  for (const [kx, ky, turn] of [
+    [1.75, 3.3, Math.PI], [2.5, 2.3, -Math.PI / 2], [3.75, 3.3, 0], [2.75, 3.3, Math.PI / 2],
+    [15.25, 5.3, Math.PI], [16.25, 4.3, -Math.PI / 2], [17.25, 5.3, 0], [16.25, 5.3, Math.PI / 2],
+  ] as const) {
     key(kx, ky, 1, GOLD);
     arrow(ctx, x + mid(kx), y + mid(ky), unit * 0.68, turn, DARK);
   }
-  for (const [kx, ky, w] of [[16.25, 0, 1], [3.75, 5.3, 6.25]] as const) {
-    key(kx, ky, w, MINT);
-    ctx.fillStyle = DARK;
-    ctx.beginPath();
-    ctx.arc(x + mid(kx, w), y + mid(ky), unit * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  key(3.75, 5.3, 6.25, MINT);
+  ctx.fillStyle = DARK;
+  ctx.beginPath();
+  ctx.arc(x + mid(3.75, 6.25), y + mid(5.3), unit * 0.2, 0, Math.PI * 2);
+  ctx.fill();
   if (home) {
     key(6.75, 3.3, 1, RED);
     houseIcon(ctx, x + mid(6.75), y + mid(3.3), unit * 0.65, DARK);
   }
+  const mx = x + 19.4 * unit;
+  const my = y + 1.6 * unit;
+  roundRect(ctx, mx, my, 2.9 * unit, 4.5 * unit, 1.4 * unit);
+  ctx.fillStyle = "rgba(154, 160, 184, 0.45)";
+  ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(mx, my, 1.35 * unit, 1.8 * unit);
+  ctx.clip();
+  roundRect(ctx, mx, my, 2.9 * unit, 4.5 * unit, 1.4 * unit);
+  ctx.fillStyle = MINT;
+  ctx.fill();
+  ctx.restore();
 }

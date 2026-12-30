@@ -82,6 +82,29 @@ export function cleanNickname(raw: unknown): string {
   return [...s].slice(0, MAX_NICKNAME_LENGTH).join("");
 }
 
+export const IMPERSONATOR_MARK = "(사칭)";
+
+/** Letters and digits that stand in for others: "adm1n", "аdmin" with a Cyrillic а. */
+const LOOKALIKES: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "а": "a", "е": "e", "і": "i", "о": "o", "р": "p", "с": "c", "м": "m", "т": "t" };
+
+/** Found anywhere in the name, with everything but letters and digits taken out ("운.영.자"). "badminton" and "cooperator" are no one's office. */
+const STAFF_ANYWHERE =
+  /admin(?!ton)|(?<!co)operator|moderator|gamemaster|gameduck|(?<!un)official|developer|sysop|webmaster|운영자|운영진|운영팀|운영관리|관리자|관리인|관리팀|관계자|어드민|오퍼레이터|모더레이터|개발자|개발진|개발팀|제작자|제작진|스태프|스탭|게임마스터|매니저|게임덕|공식계정/;
+/** Only as a word of its own: too short, or too common inside other words. */
+const STAFF_WORD = /(?<![a-z])(?:gmg?|mods?|devs?|staff|owner|system|manager)(?![a-z])|(?<![가-힣])(?:지엠|공식|운영|시스템)(?![가-힣])/;
+
+/** Whether a nickname looks like that of someone who runs the game. Players choose theirs freely, so it never proves anything. */
+export function looksLikeStaff(name: string): boolean {
+  const plain = name.normalize("NFKC").toLowerCase();
+  const read = [...plain].map((ch) => LOOKALIKES[ch] ?? ch).join("");
+  return [plain, read].some((s) => STAFF_WORD.test(s) || STAFF_ANYWHERE.test(s.replace(/[^\p{L}\p{N}]/gu, "")));
+}
+
+/** A player's nickname as others see it: marked when it passes for someone who runs the game. */
+export function markImpersonator(name: string): string {
+  return looksLikeStaff(name) && !name.endsWith(IMPERSONATOR_MARK) ? `${name} ${IMPERSONATOR_MARK}` : name;
+}
+
 export function cleanPrompt(raw: unknown): string {
   return String(raw ?? "")
     .replace(/\r\n?/g, "\n")

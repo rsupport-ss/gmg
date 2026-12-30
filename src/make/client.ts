@@ -1,7 +1,7 @@
 // How the game reaches the prompt queue: the bridge when one is configured, otherwise a pretend
 // queue in memory so the panel can be tried on a developer's machine.
 
-import { cleanNickname, cleanPrompt, type ApiError, type MakeState, type PublicRequest, type SendResult } from "../../shared/protocol";
+import { cleanNickname, cleanPrompt, markImpersonator, type ApiError, type MakeState, type PublicRequest, type SendResult } from "../../shared/protocol";
 
 export interface MakeClient {
   /** False: prompts go nowhere (the pretend queue). The panel says so. */
@@ -101,7 +101,7 @@ export function createMockClient(now: () => number = Date.now): MakeClient {
       items.unshift({
         id,
         text: body,
-        author: cleanNickname(nickname) || "플레이어",
+        author: markImpersonator(cleanNickname(nickname)) || "플레이어",
         status: "queued",
         progress: null,
         summary: null,

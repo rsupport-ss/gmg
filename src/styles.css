@@ -48,89 +48,28 @@ textarea {
 
 /* ── always on screen ───────────────────────────────────────────────────────── */
 
-/* See-through, button and letters both, but it must stay findable: the outline and the dark edge
-   around the letters keep it readable over any part of the game. */
+/* The only way players have to change the game: always there, solid and easy to press (test/guard/). */
 .make-open {
   position: fixed;
-  /* make/flee.ts puts it, and the clones that look the same, at random spots. */
-  left: 0;
-  top: 0;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-  padding: 10px 15px 10px 12px;
-  border: 1px solid rgba(244, 241, 232, 0.45);
+  padding: 11px 16px 11px 13px;
+  border: 0;
   border-radius: 999px;
-  background: rgba(17, 19, 28, 0.25);
-  color: rgba(244, 241, 232, 0.75);
-  font-weight: 700;
-  font-size: 15px;
-  text-shadow: 0 0 3px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.85);
-  cursor: pointer;
-  /* It runs from the mouse (make/flee.ts). */
-  transition: transform 0.18s ease-out;
-}
-
-.make-open:hover,
-.make-open:focus-visible,
-.make-open.tired {
-  background: rgba(17, 19, 28, 0.6);
-  color: var(--ink);
-}
-
-/* Out of breath: now it can be caught. The sweat takes the icon's place, so the button keeps its
-   width and does not stick out of the screen. */
-.make-open.tired {
-  border-color: var(--sun);
-  color: var(--sun);
-}
-
-.make-open.tired .make-open-icon {
-  position: relative;
-  visibility: hidden;
-}
-
-.make-open.tired .make-open-icon::after {
-  content: "💦";
-  position: absolute;
-  left: 0;
-  visibility: visible;
-}
-
-/* A clone that was tried already. Fingers go through it to the game. */
-.make-open.caught {
-  opacity: 0.4;
-  text-decoration: line-through;
-  pointer-events: none;
-}
-
-.make-dud {
-  position: fixed;
-  top: 30%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 14px 22px;
-  border-radius: 14px;
   background: var(--sun);
   color: #1b1605;
-  font-size: 20px;
-  font-weight: 800;
-  text-align: center;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-  pointer-events: none;
 }
 
-.make-dud:empty {
-  visibility: hidden;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .make-open {
-    transition: none;
-  }
+.make-open:hover {
+  background: #ffdc85;
 }
 
 .make-open:focus-visible,
@@ -142,7 +81,6 @@ textarea {
 }
 
 .make-open-icon {
-  opacity: 0.75;
   font-size: 18px;
   line-height: 1;
 }
@@ -151,8 +89,8 @@ textarea {
   min-width: 20px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(17, 19, 28, 0.5);
-  color: inherit;
+  background: #1b1605;
+  color: var(--sun);
   font-size: 12px;
   text-align: center;
 }

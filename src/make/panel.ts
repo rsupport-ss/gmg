@@ -4,15 +4,10 @@
 // Everything players wrote is put on the page with textContent, never as HTML.
 
 import { MAX_NICKNAME_LENGTH, MAX_PROMPT_LENGTH, cleanNickname, type MakeState, type PublicRequest } from "../../shared/protocol";
-import { BUILD_ID } from "../build";
+import { BUILD_ID, BUILT_AT } from "../build";
 import { MakeError, type MakeClient } from "./client";
-import { runFromMouse } from "./flee";
 
 const NICKNAME_KEY = "gmg.nickname";
-/** How many duds that look like the "게임 고치기" button run around with it. */
-const CLONES = 10;
-const DUD_TEXT = "꽝이에요~! 재도전하세요";
-const DUD_SHOWN = 2200;
 const POLL_OPEN = 8000;
 const POLL_CLOSED = 45_000;
 
@@ -97,23 +92,11 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
   const watching = new Set<string>();
 
   // ── fixed parts ────────────────────────────────────────────────────────────────────────────────
-  function makeOpenButton() {
-    const badge = el("span", "make-badge");
-    const button = el("button", "make-open", [el("span", "make-open-icon", ["🦴"]), el("span", "", ["게임 고치기"]), badge]);
-    button.type = "button";
-    return { button, badge };
-  }
-  const real = makeOpenButton();
-  const openButton = real.button;
-  // The clones trick the eye only: the Tab key and a screen reader go straight to the real button.
-  const clones = Array.from({ length: CLONES }, () => {
-    const clone = makeOpenButton();
-    clone.button.tabIndex = -1;
-    clone.button.setAttribute("aria-hidden", "true");
-    return clone;
-  });
-  const dud = el("div", "make-dud");
-  dud.setAttribute("role", "status");
+  // The only way players have to change the game, so it is protected (test/guard/): one button, in one
+  // place, always visible.
+  const badge = el("span", "make-badge");
+  const openButton = el("button", "make-open", [el("span", "make-open-icon", ["🦴"]), el("span", "", ["게임 고치기"]), badge]);
+  openButton.type = "button";
 
   const banner = el("div", "make-banner");
   banner.hidden = true;
@@ -143,7 +126,7 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
     prompt,
     el("div", "make-form-row", [nickname, counter, sendButton]),
     noticeLine,
-    el("p", "make-fine", ["보낸 프롬프트와 닉네임은 모든 플레이어에게 보여요. AI가 읽고 게임에 맞지 않으면 거절할 수 있어요."]),
+    el("p", "make-fine", ["보낸 프롬프트와 닉네임은 모든 플레이어에게 보여요. AI가 읽고 게임에 맞지 않으면 거절할 수 있어요. 한 사람이 24시간에 3개까지 보낼 수 있고, 관계자처럼 보이는 닉네임에는 (사칭)이 붙어요."]),
   ]);
 
   const status = el("p", "make-status");
@@ -173,9 +156,7 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
   const scrim = el("div", "make-scrim", [sheet]);
   scrim.hidden = true;
 
-  // The real button lies over the clones and the banner, so nothing ever covers it.
-  root.append(banner, footer, ...clones.map((c) => c.button), openButton, dud, scrim);
-  const herd = runFromMouse([openButton, ...clones.map((c) => c.button)], () => open);
+  root.append(banner, footer, openButton, scrim);
 
   // ── drawing ────────────────────────────────────────────────────────────────────────────────────
   function card(r: PublicRequest, now: number): HTMLElement {
@@ -219,18 +200,17 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
 
   function draw() {
     const mineActive = state?.active.filter((r) => r.mine).length ?? 0;
-    for (const { badge } of [real, ...clones]) {
-      badge.textContent = mineActive ? String(mineActive) : "";
-      badge.hidden = !mineActive;
-    }
-    herd.settle();
+    badge.textContent = mineActive ? String(mineActive) : "";
+    badge.hidden = !mineActive;
 
     const made = state?.history.length ?? 0;
     footer.textContent = `빌드 ${BUILD_ID.slice(0, 7)}${state ? ` · 프롬프트 ${made}${made >= 40 ? "+" : ""}개로 만들어진 게임` : ""}`;
 
     // A build newer than the one running has been deployed. The page is not reloaded from here:
     // a reload inside the frame would lose the player's GameDuck sign-in for this visit.
-    const newer = Boolean(state?.latestVersion) && BUILD_ID !== "dev" && state!.latestVersion !== BUILD_ID;
+    // A build made by a person carries no prompt of its own, so the time tells which of the two is newer.
+    const latest = state?.latestVersion ? state.history.find((r) => r.deployVersion === state!.latestVersion) : undefined;
+    const newer = BUILD_ID !== "dev" && latest !== undefined && latest.deployVersion !== BUILD_ID && (latest.deployedAt ?? 0) > BUILT_AT;
     banner.hidden = !newer;
     if (newer) banner.textContent = "새 버전이 배포됐어요. 페이지를 새로고침하면 바뀐 게임이 나와요.";
 
@@ -340,10 +320,6 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
     scrim.hidden = !open;
     openButton.setAttribute("aria-expanded", String(open));
     onToggle?.(open);
-    // A new round every time: all the clones are back, everything somewhere else.
-    for (const { button } of clones) button.classList.remove("caught");
-    dud.textContent = "";
-    herd.shuffle();
     if (open) {
       void refresh();
       if (state?.me.canSend) prompt.focus();
@@ -353,18 +329,6 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
   }
 
   openButton.addEventListener("click", () => toggle());
-  let dudTimer: number | undefined;
-  for (const { button } of clones) {
-    button.addEventListener("click", () => {
-      // A caught clone stays marked until the real button is found, so the search always ends.
-      button.classList.add("caught");
-      button.blur();
-      dud.textContent = DUD_TEXT;
-      window.clearTimeout(dudTimer);
-      dudTimer = window.setTimeout(() => (dud.textContent = ""), DUD_SHOWN);
-      herd.shuffle();
-    });
-  }
   closeButton.addEventListener("click", () => toggle(false));
   scrim.addEventListener("pointerdown", (e) => {
     if (e.target === scrim) toggle(false);
