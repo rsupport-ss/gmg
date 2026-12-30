@@ -195,6 +195,18 @@ textarea {
   line-height: 1.5;
 }
 
+.make-warn {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  background: rgba(255, 123, 107, 0.14);
+  color: #ffb3a8;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 .make-form {
   display: flex;
   flex-direction: column;
