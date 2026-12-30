@@ -19,7 +19,8 @@ GameDuck에 올리는 웹게임. 네모가 별을 줍는 것밖에 없는 게임
 | `src/platform/gameduck.ts` | GameDuck SDK(점수판·플레이 기록·로그인 토큰)를 쓰는 유일한 곳 |
 | `shared/protocol.ts` | 게임과 브리지가 주고받는 모양 |
 | `bridge/` | 브리지 Worker. 프로젝트 서명 키를 가진 유일한 곳. 운영자 대시보드 입구(`gmg.vamosr.com`)도 여기 |
-| `scripts/deploy.mjs` | 배포 입구: origin/main 끝·깨끗한 트리 검사 → 검사·빌드 → `gameduck deploy` |
+| `scripts/deploy.mjs` | 배포 입구: origin/main 끝·깨끗한 트리 검사 → 검사·빌드·썸네일(동시에) → `gameduck deploy` |
+| `scripts/thumbnail.mjs` | 배포할 빌드를 헤드리스 Chrome 으로 잠깐 플레이해 GameDuck 썸네일을 찍는다(`.deploy/thumbnail.png`). 못 찍으면 저장소의 `thumbnail.png` 로 배포한다 |
 | `ondemendev.json` | 개밥먹기 워커 설정(검사·배포 명령, 건드리면 안 되는 것) |
 | `gameduck.config.json` | GameDuck 게임 정보(제목·설명·썸네일·`gameId`) |
 

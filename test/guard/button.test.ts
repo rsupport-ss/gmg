@@ -69,5 +69,10 @@ describe("the 게임 고치기 button", () => {
     expect(text.closest("[hidden]")).toBeNull();
     expect(text.disabled).toBe(false);
     expect(document.querySelector<HTMLButtonElement>(".make-send")!.disabled).toBe(false);
+    // Above the prompt: what happens to those who wreck the game.
+    const warning = document.querySelector<HTMLElement>(".make-warn")!;
+    expect(warning.textContent).toContain("차단");
+    expect(warning.closest("[hidden]")).toBeNull();
+    expect(warning.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

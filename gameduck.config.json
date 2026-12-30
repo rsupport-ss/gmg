@@ -4,7 +4,7 @@
   "category": "casual",
   "gameId": "cmxyiwp9o00oorv0108vleyer",
   "outputDir": "dist",
-  "thumbnail": "thumbnail.png",
+  "thumbnail": ".deploy/thumbnail.png",
   "mobile": true,
   "leaderboard": true,
   "allowedOrigins": [

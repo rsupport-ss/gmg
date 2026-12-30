@@ -123,6 +123,7 @@ export function mountPanel(root: HTMLElement, { client, onToggle, onSent }: Pane
   const noticeLine = el("p", "make-notice");
   noticeLine.hidden = true;
   const form = el("form", "make-form", [
+    el("p", "make-warn", ["⚠️ 게임을 악의적으로 망가뜨리는 프롬프트를 보내면 계정이 차단됩니다."]),
     prompt,
     el("div", "make-form-row", [nickname, counter, sendButton]),
     noticeLine,

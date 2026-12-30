@@ -3,7 +3,8 @@
 //   1. guard   the tree is clean and HEAD is exactly origin/main's tip, so a deploy never carries less
 //              than what was pushed (dogfooding DESIGN.md §5 "배포 입구 검사"), and no player's prompt
 //              changed a protected file (scripts/guard.mjs)
-//   2. build   with the commit as the build id
+//   2. build   with the commit as the build id, and the checks and the game's new picture
+//              (scripts/thumbnail.mjs) next to it, all at the same time
 //   3. upload  gameduck deploy (GAMEDUCK_TOKEN or GAMEDUCK_TOKEN_GMG, or the device token of `gameduck login`)
 //   4. prints  "Version ID: <commit>", which the dogfooding kit records for the deployed request
 //
@@ -11,10 +12,11 @@
 //   GMG_DEPLOY_ANY_COMMIT=1   skip the guard
 //   GMG_FIRST_DEPLOY=1        allow a deploy while gameduck.config.json has no gameId (it creates the game)
 
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { takeThumbnail } from "./thumbnail.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -43,14 +45,43 @@ const bridge = existsSync(envFile) ? /^VITE_BRIDGE_URL=(\S+)/m.exec(readFileSync
 if (!bridge && !process.env.VITE_BRIDGE_URL) stop(".env.production has no VITE_BRIDGE_URL: the game would ship in practice mode, where prompts go nowhere.");
 
 // ── 2. build ────────────────────────────────────────────────────────────────────────────────────
-const run = (command, env = {}) => {
-  const result = spawnSync(command, { cwd: root, shell: true, stdio: "inherit", env: { ...process.env, ...env } });
-  if (result.status !== 0) stop(`failed: ${command}`);
-};
-run("node scripts/guard.mjs");
-run("npm run typecheck");
-run("npm test");
-run("npm run build", { GMG_BUILD_ID: commit });
+/** Runs a command and shows its output in one piece when it ends, so those running together do not mix. True: it went well. */
+const run = (command, env = {}) =>
+  new Promise((done) => {
+    const child = spawn(command, { cwd: root, shell: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
+    const out = [];
+    child.stdout.on("data", (d) => out.push(d));
+    child.stderr.on("data", (d) => out.push(d));
+    child.on("error", (e) => out.push(Buffer.from(`${e.message}\n`)));
+    child.on("close", (code) => {
+      process.stdout.write(`\n$ ${command}\n${Buffer.concat(out).toString("utf8")}`);
+      if (code !== 0) console.error(`✗ failed: ${command}`);
+      done(code === 0);
+    });
+  });
+
+/** The picture gameduck.config.json names. When a new one cannot be taken, the one in the repository goes up: a picture never stops a deploy. */
+async function thumbnail() {
+  const out = join(root, config.thumbnail);
+  mkdirSync(dirname(out), { recursive: true });
+  copyFileSync(join(root, "thumbnail.png"), out);
+  try {
+    console.log(`썸네일: 이번 빌드로 새로 찍음 (${Math.round((await takeThumbnail(out)) / 1024)} KB)`);
+  } catch (e) {
+    console.warn(`⚠ 썸네일을 새로 찍지 못해 저장소의 thumbnail.png 로 배포: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+const passed = await Promise.all([
+  run("node scripts/guard.mjs"),
+  run("npm run typecheck"),
+  run("npm test"),
+  run("npm run build", { GMG_BUILD_ID: commit }).then(async (built) => {
+    if (built) await thumbnail();
+    return built;
+  }),
+]);
+if (passed.includes(false)) stop("nothing was deployed.");
 
 const html = readFileSync(join(root, "dist", "index.html"), "utf8");
 if (/(src|href)="\/[^/]/.test(html)) stop("dist/index.html asks for an asset by absolute path. GameDuck serves the game under a sub-path (vite.config.ts base must stay './').");
@@ -72,11 +103,12 @@ function gameduckToken() {
 }
 const token = gameduckToken();
 console.log(token ? "GameDuck: API 키로 배포" : "GameDuck: API 키 없음 — gameduck login 자격으로 배포");
-run("npx gameduck deploy --yes", {
+const uploaded = await run("npx gameduck deploy --yes", {
   ...(token ? { GAMEDUCK_TOKEN: token } : {}),
   GAMEDUCK_API_URL: process.env.GAMEDUCK_API_URL ?? "https://gameduck.com",
   GAMEDUCK_WEB_URL: process.env.GAMEDUCK_WEB_URL ?? "https://gameduck.com",
 });
+if (!uploaded) stop("the upload failed.");
 
 // ── 4. the version the request is recorded with ─────────────────────────────────────────────────
 console.log(`Version ID: ${commit}`);

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p bridge",
     "test": "vitest run",
     "guard": "node scripts/guard.mjs",
+    "thumbnail": "node scripts/thumbnail.mjs",
     "deploy": "node scripts/deploy.mjs",
     "bridge:dev": "wrangler dev -c bridge/wrangler.jsonc",
     "bridge:deploy": "wrangler deploy -c bridge/wrangler.jsonc"
