@@ -14,11 +14,11 @@ function frame(state: GameState, width: number, height: number, touch: boolean) 
       return key in target ? target[key] : () => {};
     },
   }) as unknown as CanvasRenderingContext2D;
-  render(ctx, width, height, fit(width, height), state, { best: 0, clock: 1, touch });
+  render(ctx, width, height, fit(width, height), state, { best: 230, clock: 1, touch });
   return { words, shapes };
 }
 
-describe("a screen without writing", () => {
+describe("a screen with no writing but the points", () => {
   const playing = createGame();
   startRound(playing, () => 0.3);
   const busy: GameState = {
@@ -44,12 +44,15 @@ describe("a screen without writing", () => {
     off: { ...busy, phase: "off", phaseTime: 5 },
   };
 
+  const written: Record<string, string[]> = { playing: ["0"], busy: ["0"], king: ["0"], won: ["9", "230"], slain: ["0", "230"], poisoned: ["0", "230"] };
+
   for (const [name, state] of Object.entries(states))
     it(`draws ${name} in pictures only`, () => {
       for (const [width, height] of [[1280, 720], [390, 844]] as const)
         for (const touch of [false, true]) {
           const { words, shapes } = frame(state, width, height, touch);
-          expect(words).toEqual([]);
+          // Written twice: the edge, then the digits.
+          expect([...new Set(words)]).toEqual(written[name] ?? []);
           expect(shapes).toBeGreaterThan(3);
         }
     });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, HOME_ASK_SECONDS, HOME_BUTTON, HOME_OFF_SECONDS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
+import { BIGGEST, createGame, DEADLY_POOPS, GROWN_HEIGHT, GROWN_WIDTH, GROWTH_STEPS, HOME_ASK_SECONDS, homeButtonShown, HOME_BUTTON, HOME_OFF_SECONDS, PLAYER_SIZE, POOP_FLIGHT, POOP_LIFE, RESTART_BUTTON, SICK_SECONDS, STAR_COUNT, STARS_TO_CHANGE, startRound, update, VILLAIN_AWAY, VILLAIN_STAY, VILLAIN_WORTH, WORLD, type GameState, type Input } from "../src/game/game";
 
 const idle: Input = { dir: { x: 0, y: 0 }, target: null, action: false, press: null, home: false };
 /** A repeatable random source. */
@@ -36,15 +36,17 @@ describe("opening the game", () => {
 describe("going home", () => {
   const press = { x: HOME_BUTTON.x + 10, y: HOME_BUTTON.y + 10 };
   const tap = { ...idle, action: true, press };
+  const key = { ...idle, home: true };
 
   it("switches the game off at the second press and counts the round once", () => {
-    for (const go of [tap, { ...idle, home: true }]) {
+    for (const go of [tap, key]) {
       const g = createGame();
       const r = seeded();
       startQuietRound(g, r);
       g.score = 12;
-      expect(update(g, go, 0.016, r).ended).toBe(false);
+      expect(update(g, key, 0.016, r).ended).toBe(false);
       expect(g.phase).toBe("playing");
+      // The key asks; the button it brings up can answer too.
       expect(update(g, go, 0.016, r).ended).toBe(true);
       expect(g.phase).toBe("off");
       expect(g.score).toBe(12);
@@ -52,13 +54,25 @@ describe("going home", () => {
     }
   });
 
+  it("has no button during a round, so walking there never ends it", () => {
+    const g = createGame();
+    const r = seeded();
+    startQuietRound(g, r);
+    expect(homeButtonShown(g)).toBe(false);
+    for (let i = 0; i < 6; i++) update(g, tap, 0.016, r);
+    expect(g.phase).toBe("playing");
+    expect(g.homeAsk).toBe(0);
+    win(g);
+    expect(homeButtonShown(g)).toBe(true);
+  });
+
   it("forgets a single press", () => {
     const g = createGame();
     const r = seeded();
     startQuietRound(g, r);
-    update(g, tap, 0.016, r);
+    update(g, key, 0.016, r);
     for (let t = 0; t < HOME_ASK_SECONDS + 0.1; t += 0.05) update(g, idle, 0.05, r);
-    update(g, tap, 0.016, r);
+    update(g, key, 0.016, r);
     expect(g.phase).toBe("playing");
   });
 
@@ -79,8 +93,8 @@ describe("going home", () => {
     const r = seeded();
     startQuietRound(g, r);
     g.score = 12;
-    update(g, tap, 0.016, r);
-    update(g, tap, 0.016, r);
+    update(g, key, 0.016, r);
+    update(g, key, 0.016, r);
     update(g, tap, 0.016, r);
     expect(g.phase).toBe("off");
     for (let t = 0; t < HOME_OFF_SECONDS; t += 0.05) update(g, { ...idle, dir: { x: 1, y: 0 } }, 0.05, r);
@@ -250,7 +264,7 @@ describe("the game", () => {
     g.stars = g.stars.map((s) => ({ ...s, x: 40, y: 560 }));
     g.poops = [{ x: 480, y: 300, from: { x: 0, y: 0 }, age: POOP_FLIGHT }];
     for (let i = 0; i < 40; i++) update(g, idle, 0.016, r);
-    expect(g.size).toBeLessThan(BIGGEST - 0.05);
+    expect(g.size).toBeCloseTo(BIGGEST - (BIGGEST - 1) / GROWTH_STEPS);
     expect(g.score).toBe(0);
     startQuietRound(g, r);
     expect(g.size).toBe(1);

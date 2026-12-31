@@ -1,9 +1,9 @@
 // Draws a GameState on the canvas. The world is WORLD.width × WORLD.height and is scaled to fit,
 // centered, whatever the shape of the screen.
 
-import { DEADLY_POOPS, playerHalfHeight, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, STAR_RADIUS, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
+import { DEADLY_POOPS, homeButtonShown, playerHalfHeight, POOP_FLIGHT, POOP_LIFE, POOP_RADIUS, RESTART_BUTTON, STAR_RADIUS, VILLAIN_SIZE, WORLD, type GameState, type Poop, type Vec, type Villain } from "./game";
 import { drawHomeButton, drawOff } from "./renderHome";
-import { again, arrow, at, crown, DARK, GOLD, GREEN, heart, keyboard, KEYBOARD_HEIGHT, KEYBOARD_WIDTH, pips, RED, tap, trophy } from "./renderIcons";
+import { again, arrow, at, crown, DARK, GOLD, GREEN, heart, INK, keyboard, KEYBOARD_HEIGHT, KEYBOARD_WIDTH, number, pips, RED, tap, trophy } from "./renderIcons";
 import { antenna, HEAD_FORWARD, part, player, rivets, visor } from "./renderRobot";
 import { bar, drawActors, drawFloaters, drawLand, drawLevel, drawStatus, drawSword, groundColor, monsterIcon } from "./renderRpg";
 import { QUESTS } from "./rpg";
@@ -204,17 +204,19 @@ function result(ctx: CanvasRenderingContext2D, state: GameState, extras: Extras)
   for (let i = 0; i < Math.min(5, state.villainsEaten); i++)
     at(ctx, WORLD.width - 42 - i * 32, 68, 0.55, () => villain(ctx, { x: 0, y: 0, goal: { x: 0, y: 0 }, stay: 0, nextThrow: 0 }, 0));
 
-  // The points as a part of the best ones: a golden cup once they are the best.
+  // The points, and under them how far they are to the best ones, next to the cup. All golden once they are the best.
   const best = state.score > 0 && state.score >= extras.best;
-  trophy(ctx, cx - 126, 36, 34, best ? GOLD : "#9aa0b8");
-  bar(ctx, cx - 98, 28, 230, 16, state.score / Math.max(1, extras.best, state.score), best ? GOLD : COLOR.star);
-  if (state.won) crown(ctx, cx, 100, 70);
+  number(ctx, state.score, cx, 34, 46, "center", best ? GOLD : INK);
+  bar(ctx, cx - 115, 64, 230, 10, state.score / Math.max(1, extras.best, state.score), best ? GOLD : COLOR.star);
+  trophy(ctx, cx + 138, 69, 26, GOLD);
+  number(ctx, Math.max(extras.best, state.score), cx + 157, 70, 22, "left", GOLD);
+  if (state.won) crown(ctx, cx, 122, 70);
   if (state.dead) {
     // What did it.
-    if (state.poopsEaten >= DEADLY_POOPS) at(ctx, cx, 130, 2.6, () => poopShape(ctx));
+    if (state.poopsEaten >= DEADLY_POOPS) at(ctx, cx, 140, 2.6, () => poopShape(ctx));
     else {
       const kind = QUESTS[state.rpg.quest]?.kind ?? "king";
-      monsterIcon(ctx, kind, cx, 130, kind === "king" ? 1 : 2, extras.clock);
+      monsterIcon(ctx, kind, cx, 150, kind === "king" ? 1 : 2, extras.clock);
     }
   }
   const b = RESTART_BUTTON;
@@ -306,6 +308,7 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
   if (state.phase === "playing") {
     drawStatus(ctx, state, extras.clock);
     poopsEaten(ctx, state, WORLD.width - 28, 72);
+    number(ctx, state.score, WORLD.width - 28, 108, 28, "right", INK);
     if (!extras.touch) {
       ctx.globalAlpha = 0.7;
       keyboard(ctx, (WORLD.width - KEYBOARD_WIDTH * 11) / 2, WORLD.height - 8 - KEYBOARD_HEIGHT * 11, 11, true);
@@ -313,6 +316,6 @@ export function render(ctx: CanvasRenderingContext2D, width: number, height: num
     }
   } else if (state.phase === "ready") title(ctx, extras);
   else result(ctx, state, extras);
-  if (state.phase !== "ready") drawHomeButton(ctx, state);
+  if (homeButtonShown(state)) drawHomeButton(ctx, state);
   ctx.restore();
 }
