@@ -151,6 +151,20 @@ export function arrow(ctx: Ctx, x: number, y: number, size: number, turn: number
   });
 }
 
+/** Points: the only thing on the screen that is written. `y` is the middle of the digits. */
+export function number(ctx: Ctx, value: number, x: number, y: number, size: number, align: CanvasTextAlign, color: string) {
+  ctx.font = `800 ${size}px system-ui, sans-serif`;
+  ctx.textAlign = align;
+  ctx.textBaseline = "middle";
+  // An edge, as the mountains behind it change color.
+  ctx.lineJoin = "round";
+  ctx.lineWidth = size * 0.16;
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
+  ctx.strokeText(String(value), x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(String(value), x, y);
+}
+
 /** `count` little plates in a row from x, the first `full` of them lit. */
 export function pips(ctx: Ctx, x: number, y: number, width: number, height: number, count: number, full: number, color: string) {
   const step = width / count;

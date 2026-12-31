@@ -13,7 +13,8 @@
 // to go home asked to have the game switched off: the hero can go home at any time, which ends the round
 // with the points made so far and turns the screen off. A loading time of 100 seconds was
 // asked for too, and later cancelled by another prompt. Another asked for robots and for no writing at all: the
-// screen tells everything in pictures (renderIcons.ts). Everything else is meant to come from players.
+// screen tells everything in pictures (renderIcons.ts), except the points, which are numbers so that they can be
+// compared with the leaderboard. Everything else is meant to come from players.
 
 import { adventure, createRpg, fadeRpg, gainXp, heal, STAR_HEAL, STAR_XP, VILLAIN_XP, type Rpg } from "./rpg";
 
@@ -30,10 +31,10 @@ export const GROWN_HEIGHT = 84;
 export const GROWN_WIDTH = 68;
 /** Steps of getting bigger, one per star from the one that completes the change. */
 export const GROWTH_STEPS = 15;
-/** How many times its usual size the player is after all of them. */
-export const BIGGEST = 2.2;
+/** How many times its usual size the player is after all of them. Much more makes eating stars a punishment: a big body cannot avoid poop. */
+export const BIGGEST = 1.3;
 /** How much bigger (in times its usual size) the player gets per second, so growing is seen. */
-const GROW_SPEED = 0.3;
+const GROW_SPEED = 0.1;
 /** How much of the change is shown per second, so each star is seen to do its part. */
 const CHANGE_SPEED = 0.4;
 export const VILLAIN_SIZE = 46;
@@ -364,10 +365,16 @@ function walkAndEat(state: GameState, input: Input, dt: number, random: Random):
   return eaten;
 }
 
+/**
+ * Whether the "go home" button is there to be seen and pressed. Not during a round, where presses are for walking,
+ * except to confirm the key for it.
+ */
+export const homeButtonShown = (state: GameState) => state.phase === "over" || (state.phase === "playing" && state.homeAsk > 0);
+
 /** Whether "go home" was pressed for the second time in this step. Presses just beside it count: it is small on a phone. */
 function goesHome(state: GameState, input: Input, dt: number): boolean {
   state.homeAsk = Math.max(0, state.homeAsk - dt);
-  if (!input.home && !(input.press && onButton(HOME_BUTTON, input.press, 14))) return false;
+  if (!input.home && !(input.press && homeButtonShown(state) && onButton(HOME_BUTTON, input.press, 14))) return false;
   if (state.homeAsk > 0) return true;
   state.homeAsk = HOME_ASK_SECONDS;
   return false;
